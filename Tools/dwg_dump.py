@@ -9,17 +9,22 @@ JSON that rhino_dump.py writes inside Rhino, for check_model.py.
          the AcDs section from 2013 / 2018 on, matched by entity handle)
     DWG  --LibreDWG dwgread--> the same
     ACIS --dxf2mpr (parse_sat / parse_sab, build_shapes)--> bores
-    ACIS --this file + mapbox-earcut--> triangle mesh for the 3D view
+    ACIS --occt_mesh.py: Open CASCADE B-rep, BRepMesh--> triangle mesh for
+         the 3D view (without OCCT: this file + mapbox-earcut)
 
-The DXF route needs nothing outside this folder but mapbox-earcut. Open
-tools only:
+The DXF route needs nothing outside this folder but a mesher. Open tools
+only:
   * LibreDWG, for DWG only (GPL-3, https://www.gnu.org/software/libredwg/) -- dwgread.exe,
     looked for in %LOCALAPPDATA%\CNC-fitting\libredwg\<version>\ or on PATH.
     Its own DWG -> DXF writer is NOT used: converting ACIS 4.00 binary to
     DXF's text SAT it loses the cylinders. dwgread -O JSON hands over the
     binary SAB untouched, and dxf2mpr reads that.
+  * Open CASCADE (LGPL-2.1, https://github.com/Open-Cascade-SAS/OCCT;
+    pip install cadquery-ocp) -- the body rebuilt from its ACIS curves and
+    surfaces and meshed by BRepMesh_IncrementalMesh (occt_mesh.py). A body
+    OCCT cannot rebuild falls back to:
   * mapbox-earcut (ISC, pip install mapbox-earcut) -- triangulates a face
-    from its boundary loops. Without it the body is drawn as its bounding
+    from its boundary loops. With neither the body is drawn as its bounding
     box and the dump says so ("mesh": null).
 
 Per object: type, layer, name, user (XDATA key/value pairs -- the Rhino app
@@ -52,6 +57,18 @@ try:
     import numpy as _np
 except ImportError:          # the view falls back to bounding boxes
     _ec = None
+
+try:
+    import occt_mesh as _occt
+    if not _occt.available():
+        _occt = None
+except ImportError:
+    _occt = None
+
+
+def mesher():
+    """What meshes the bodies: "occt", "earcut" or None."""
+    return "occt" if _occt else "earcut" if _ec is not None else None
 
 APPDATA = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "CNC-fitting")
 SOLID_TYPES = ("3DSOLID", "BODY", "REGION")
@@ -504,7 +521,9 @@ def dump(src, with_mesh=True):
                              "r": round(h.radius, 4), "t0": round(h.tmin, 4), "t1": round(h.tmax, 4)})
         if with_mesh:
             for bi in sorted(i for i, r in recs.items() if r.type == "body"):
-                m = mesh_body(recs, recs[bi])
+                m = _occt.mesh_body(recs, recs[bi]) if _occt else None
+                if m is None:
+                    m = mesh_body(recs, recs[bi])
                 if m:
                     meshes.append(m)
         mesh = None
@@ -524,7 +543,7 @@ def dump(src, with_mesh=True):
         objects.append(rec)
     return {"source": os.path.abspath(src), "imported": True, "units": "Millimeters",
             "reader": "libredwg+dxf2mpr" if ext == ".dwg" else "dxf2mpr",
-            "objects": objects}
+            "mesher": mesher() if with_mesh else None, "objects": objects}
 
 
 def main(argv=None):

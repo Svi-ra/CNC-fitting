@@ -17,7 +17,9 @@ skips DXF-Import entirely.
 ## Quick start
 
 Python 3.8+, standard library only. Nothing to install (the order check's
-3D view wants `pip install mapbox-earcut`).
+3D view wants Open CASCADE and `mapbox-earcut`:
+`python -m pip install -r Tools/requirements.txt`). Setting up a new
+computer, step by step: [INSTALL.md](INSTALL.md).
 
 ```bash
 python Tools/dxf2mpr.py part.dxf
@@ -143,13 +145,15 @@ python Tools/check_order.py C:\orders\1863-A
 On a shop PC the desktop shortcut "Проверка заказа" (made once by
 `Tools/make_desktop_shortcut.ps1`) opens the same check in the browser, with
 the model in 3D, its banded edges, and an exploded assembly scheme per
-module and drawer that exports to PDF. The page speaks Russian, Romanian
+module and drawer that exports to PDF. The bodies are meshed by Open
+CASCADE's BRepMesh from the model's own curves and surfaces. The page speaks Russian, Romanian
 and English; [Docs/check-order-ui.md](Docs/check-order-ui.md) is its user guide.
 
 ## Documentation
 
 | File | Contents |
 | --- | --- |
+| [INSTALL.md](INSTALL.md) | Setting up on a new computer: Python, packages, LibreDWG, Rhino, start, troubleshooting |
 | [Tools/README.md](Tools/README.md) | Full usage, mapping tables, orientation rules, options, limits |
 | [Docs/order-check-pipeline.md](Docs/order-check-pipeline.md) | The order check: sources, rules, the browser page (in Russian) |
 | [Docs/check-order-ui.md](Docs/check-order-ui.md) | How to use the order check in the browser (in Russian) |

@@ -12,7 +12,8 @@ read one of two ways:
   * open tools, no Rhino: dwg_dump.py -- a DXF is read by dxf2mpr itself
     (solids as ACIS SAT, ACIS SAB or ASM binary; XDATA -- ID, Banding, ...
     -- straight from the entity); a DWG first goes through LibreDWG's
-    dwgread; mapbox-earcut meshes the faces for the 3D view
+    dwgread; Open CASCADE (occt_mesh.py) meshes the bodies for the 3D view,
+    mapbox-earcut where OCCT is missing
   * Rhino 8 (other formats, and the fallback): rhino_dump.py is sent to a
     running Rhino through RhinoCode
 
@@ -187,7 +188,7 @@ def reader_status():
     LibreDWG), and meshed for the 3D view?"""
     exe = DD.dwgread() if DD else None
     return {"open": DD is not None, "dwg": bool(exe), "libredwg": exe,
-            "mesh": bool(DD and DD._ec is not None)}
+            "mesh": bool(DD and DD.mesher()), "mesher": DD.mesher() if DD else None}
 
 
 def _open_reader_for(model):
@@ -201,9 +202,11 @@ def dump_model(model, timeout=180):
     if os.path.exists(dst):
         with open(dst, encoding="utf-8") as fh:
             data = json.load(fh)
-        # a dump without meshes is made again when it now can be
-        stale = _open_reader_for(model) and DD._ec is not None and \
-            any(o.get("bbox") and not o.get("mesh") for o in data.get("objects", []))
+        # a dump without meshes, or meshed by earcut, is made again when it
+        # now can be (by OCCT)
+        stale = _open_reader_for(model) and DD.mesher() is not None and (
+            (DD.mesher() == "occt" and data.get("mesher") != "occt") or
+            any(o.get("bbox") and not o.get("mesh") for o in data.get("objects", [])))
         if not stale:
             return data, None
     why_open = None

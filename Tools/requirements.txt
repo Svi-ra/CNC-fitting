@@ -1,0 +1,13 @@
+# Optional packages. The converters (dxf2mpr.py, check_mpr.py) and the order
+# check itself need nothing beyond the standard library; these only make the
+# order check's 3D view exact. See INSTALL.md.
+#
+#   python -m pip install -r Tools/requirements.txt
+#
+# Open CASCADE (OCCT) Python bindings: rebuilds each ACIS body as a B-rep and
+# meshes it with BRepMesh (occt_mesh.py). Wheels for Windows x64, Python
+# 3.10-3.14 (3.10 gets OCCT 7.9, newer get OCCT 8.0).
+cadquery-ocp; python_version >= "3.10"
+# The fallback mesher, for a body OCCT cannot rebuild or a Python without OCCT
+# wheels. Pulls in numpy.
+mapbox-earcut

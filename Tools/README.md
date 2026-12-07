@@ -6,7 +6,9 @@ produces: they contain a 3D solid (ACIS), not the 2D geometry on named layers
 that DXF-Import expects. This tool goes straight from the solid to MPR and
 skips DXF-Import entirely.
 
-Nothing to install — Python 3.8 or newer, standard library only.
+Nothing to install — Python 3.8 or newer, standard library only. (The
+order check's 3D view takes optional packages, `requirements.txt`; a new
+computer is set up by [INSTALL.md](../INSTALL.md).)
 
 ## Quick start
 
@@ -1421,8 +1423,14 @@ The model is read from the DXF by `dwg_dump.py` with this file's own ACIS
 reader — no Rhino. The XDATA the Rhino app writes on each body comes with
 it: `ID`, `Banding`, `BandType`, `OpenType`, `Bbox` (the panel's plane, as
 JSON). A DWG needs LibreDWG's `dwgread`; anything else, a running Rhino 8
-(`rhino_dump.py`). The 3D mesh needs `pip install mapbox-earcut`; without it
-a body is drawn as its box.
+(`rhino_dump.py`). The 3D mesh is built by Open CASCADE (`occt_mesh.py`,
+`pip install cadquery-ocp`): each ACIS body is rebuilt as an OCCT B-rep —
+its NURBS curves and surfaces, planes and cylinders, every edge shared by
+its two faces — fixed by `ShapeFix`, made a solid and meshed by
+`BRepMesh_IncrementalMesh` (0.1 mm chord, 0.5 rad), so the mesh closes.
+A body OCCT cannot rebuild, or a Python without OCCT, falls back to
+`mapbox-earcut`; with neither a body is drawn as its box. The dump records
+its mesher, and one meshed by earcut is read again once OCCT is there.
 
 `check_order_ui.py` — or the desktop shortcut `make_desktop_shortcut.ps1`
 makes — shows the same in the browser: the model in 3D above the findings

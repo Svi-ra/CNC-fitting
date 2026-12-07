@@ -471,6 +471,7 @@ const TR = {
     "; DWG не читается — нет LibreDWG": "; DWG nu se citește — lipsește LibreDWG",
     "; нет mapbox-earcut — тела показаны габаритами": "; lipsește mapbox-earcut — corpurile apar ca gabarite",
     "; сетку для 3D строит mapbox-earcut": "; rețeaua 3D o face mapbox-earcut",
+    "; сетку для 3D строит Open CASCADE (BRepMesh)": "; rețeaua 3D o face Open CASCADE (BRepMesh)",
     "DXF читается напрямую (тела ACIS и XDATA)": "DXF se citește direct (corpuri ACIS și XDATA)",
     "PDF не сохранён:": "PDF-ul nu a fost salvat:",
     "Rhino готов": "Rhino e gata",
@@ -663,6 +664,7 @@ const TR = {
     "; DWG не читается — нет LibreDWG": "; DWG cannot be read — LibreDWG is missing",
     "; нет mapbox-earcut — тела показаны габаритами": "; mapbox-earcut is missing — bodies are shown as boxes",
     "; сетку для 3D строит mapbox-earcut": "; mapbox-earcut builds the 3D mesh",
+    "; сетку для 3D строит Open CASCADE (BRepMesh)": "; Open CASCADE (BRepMesh) builds the 3D mesh",
     "DXF читается напрямую (тела ACIS и XDATA)": "DXF is read directly (ACIS bodies and XDATA)",
     "PDF не сохранён:": "PDF not saved:",
     "Rhino готов": "Rhino ready",
@@ -828,7 +830,8 @@ function setRhino(st, rd) {
     pill.style.color = rd.mesh ? "var(--ok)" : "var(--warn)";
     t.textContent = rd.mesh ? T("Модель читается без Rhino") : T("Модель без Rhino, 3D упрощённо");
     pill.title = T("DXF читается напрямую (тела ACIS и XDATA)") + (rd.dwg ? T(", DWG — через LibreDWG") : T("; DWG не читается — нет LibreDWG"))
-      + (rd.mesh ? T("; сетку для 3D строит mapbox-earcut") : T("; нет mapbox-earcut — тела показаны габаритами"))
+      + (rd.mesh ? (rd.mesher === "occt" ? T("; сетку для 3D строит Open CASCADE (BRepMesh)") : T("; сетку для 3D строит mapbox-earcut"))
+                 : T("; нет mapbox-earcut — тела показаны габаритами"))
       + T(". Rhino нужен только для других форматов.");
     return;
   }

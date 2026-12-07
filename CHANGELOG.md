@@ -9,6 +9,30 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.33.0] — 2026-12-07
+
+### Added
+
+- **Open CASCADE meshes the 3D view.** `Tools/occt_mesh.py` rebuilds each
+  ACIS body as an OCCT B-rep — NURBS curves and surfaces, planes and
+  cylinders, every edge shared by its two faces — fixes it with
+  `ShapeFix` into a solid and meshes it with `BRepMesh_IncrementalMesh`
+  (0.1 mm chord, 0.5 rad). On order 1923-B all 49 bodies come out as
+  closed solids. Needs `cadquery-ocp` (OCCT 8.0; 7.9 on Python 3.10).
+- **`INSTALL.md`**: setting up on a new computer — Python, the packages,
+  offline install, LibreDWG, Rhino, the shortcut, where the cache lives,
+  troubleshooting.
+- **`Tools/requirements.txt`**: the optional packages, `cadquery-ocp` and
+  `mapbox-earcut`.
+
+### Changed
+
+- `dwg_dump.py` meshes with OCCT first and falls back to `mapbox-earcut`
+  per body; the dump records its `mesher`, and `check_model.py` reads a
+  model meshed by earcut again once OCCT is installed.
+- The order-check page's status pill names the mesher (Open CASCADE or
+  mapbox-earcut), in RU / RO / EN.
+
 ## [0.32.0] — 2026-12-07
 
 ### Added

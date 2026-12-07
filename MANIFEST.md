@@ -16,6 +16,7 @@ finished pieces and lay their cut list out for Excel.
 ```
 CNC-fitting/
 ├─ CHANGELOG.md               change history
+├─ INSTALL.md                 setting up on a new computer
 ├─ MANIFEST.md                this file
 ├─ Docs/                      format references (2 files), the order-check design and guide
 ├─ Examples/                  CAD sources, reference programs, output
@@ -38,8 +39,8 @@ CNC-fitting/
 | File | Lines | What it is |
 | --- | --- | --- |
 | `Docs/homag-mpr4x-format-us_compress.md` | 5020 | HOMAG **MPR 4.x file format** spec (9-080-42-7190-D00). Data head, variable table, coordinate systems, contour elements, and every processing macro with its ID number and parameters. This is the authority for everything `dxf2mpr.py` writes. |
-| `Docs/order-check-pipeline.md` | 337 | The order check (in Russian): what an order folder holds, the rules within and between the cut list, the programs and the model, what they found on order 1863-A, and the browser page with its 3D view and assembly scheme. |
-| `Docs/check-order-ui.md` | 176 | How to use the order check in the browser (in Russian): install, start, the order folder, the verdict and findings, the 3D view, the assembly scheme and its PDF, the RU / RO / EN switch, troubleshooting. |
+| `Docs/order-check-pipeline.md` | 366 | The order check (in Russian): what an order folder holds, the rules within and between the cut list, the programs and the model, what they found on order 1863-A, and the browser page with its 3D view and assembly scheme. |
+| `Docs/check-order-ui.md` | 200 | How to use the order check in the browser (in Russian): install, start, the order folder, the verdict and findings, the 3D view, the assembly scheme and its PDF, the RU / RO / EN switch, troubleshooting. |
 | `Docs/Bpp50BasicENU.md` | 2454 | WEEKE **woodWOP DXF-Import Basic 4.7.4** manual (9-882-47-4264 ENU11). Requirements on the CAD system and the drawing, and §3.3 the drawing-layer conventions (`Werkstk_<t>`, `V_Bohr…`, `H_Bohr…`, `V_Fraes…`). |
 
 Key sections used by the tooling:
@@ -249,7 +250,9 @@ the Ø8 blind holes are dowels).
 | `Tools/check_order.py` | The order check: one order folder in (`Detaliere\*.xlsx`, `Gaurire\*.mpr`, `3d_model\*.dxf`), one report out — the cut list, the programs and the model alone and against each other. Exit code 0 / 1 / 2; `--json`. |
 | `Tools/check_banding.py` | The programs' banding marks against the cut list's `L-1` … `W-2`, as `gh_brep2mpr` lays them down; the general list against the per-material lists. |
 | `Tools/check_model.py` | The 3D model against the cut list (material, name, size, count, banding) and the programs (bores, banding marks, grooves); coaxial fittings (Ø15 Rastex housings need no mate), banding on closed edges and overlaps within the model. Caches the dump under `%LOCALAPPDATA%\CNC-fitting\cache`. |
-| `Tools/dwg_dump.py` | A DXF model (or a DWG through LibreDWG) to JSON without Rhino: bodies, XDATA, bores, and a triangle mesh (`mapbox-earcut`) for the 3D view. |
+| `Tools/dwg_dump.py` | A DXF model (or a DWG through LibreDWG) to JSON without Rhino: bodies, XDATA, bores, and a triangle mesh for the 3D view (Open CASCADE, else `mapbox-earcut`). |
+| `Tools/occt_mesh.py` | An ACIS body rebuilt as an Open CASCADE B-rep (NURBS curves and surfaces, planes, cylinders, shared edges), fixed into a solid and meshed by `BRepMesh_IncrementalMesh`; closed meshes for the 3D view. Needs `cadquery-ocp`. |
+| `Tools/requirements.txt` | The optional packages for the order check's 3D view: `cadquery-ocp`, `mapbox-earcut`. |
 | `Tools/rhino_dump.py` | The same dump, run inside a running Rhino 8 through RhinoCode — the fallback for other formats. |
 | `Tools/check_order_ui.py`, `.html`, `.cmd` | The order check in a browser, served on this computer only: findings by part or by check, the model in 3D with layers and banded edges, and an exploded assembly scheme per module and drawer (orthographic, colour or technical drawing, banding shown), exported as a vector PDF through headless Edge/Chrome. Russian, Romanian and English. |
 | `Tools/msgs.py` | The checks' messages in Russian, Romanian and English: a Russian `str` carrying its translations, built from three templates that share their arguments. |
@@ -258,7 +261,9 @@ the Ø8 blind holes are dowels).
 | `Tools/README.md` | Usage, the full feature→macro mapping, orientation rules, options and limits. |
 
 Python 3.8+, standard library only. No install step; the order check's 3D
-view wants `mapbox-earcut`, a DWG model LibreDWG's `dwgread`.
+view wants Open CASCADE (`cadquery-ocp`, Python 3.10+) and `mapbox-earcut`
+(`Tools/requirements.txt`), a DWG model LibreDWG's `dwgread`. A new
+computer is set up by [INSTALL.md](INSTALL.md).
 
 ## Conventions
 
