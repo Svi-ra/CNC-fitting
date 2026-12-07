@@ -143,7 +143,8 @@ python Tools/check_order.py C:\orders\1863-A
 On a shop PC the desktop shortcut "Проверка заказа" (made once by
 `Tools/make_desktop_shortcut.ps1`) opens the same check in the browser, with
 the model in 3D, its banded edges, and an exploded assembly scheme per
-module and drawer that exports to PDF.
+module and drawer that exports to PDF. The page speaks Russian, Romanian
+and English; [Docs/check-order-ui.md](Docs/check-order-ui.md) is its user guide.
 
 ## Documentation
 
@@ -151,6 +152,7 @@ module and drawer that exports to PDF.
 | --- | --- |
 | [Tools/README.md](Tools/README.md) | Full usage, mapping tables, orientation rules, options, limits |
 | [Docs/order-check-pipeline.md](Docs/order-check-pipeline.md) | The order check: sources, rules, the browser page (in Russian) |
+| [Docs/check-order-ui.md](Docs/check-order-ui.md) | How to use the order check in the browser (in Russian) |
 | [MANIFEST.md](MANIFEST.md) | What every folder and file in this repository is |
 | [CHANGELOG.md](CHANGELOG.md) | Change history |
 

@@ -33,6 +33,7 @@ button, input { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 header h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
 header .sp { flex: 1; }
+header .lang button { padding: 3px 9px; font-size: 12px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px;
   font-size: 13px; background: var(--soft); color: var(--muted); white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
@@ -223,6 +224,11 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
   <header>
     <h1>Проверка заказа</h1>
     <span class="sp"></span>
+    <div class="seg lang" id="lang" role="group" aria-label="Язык / Limba / Language">
+      <button data-lang="ru" aria-pressed="true" title="Русский">RU</button>
+      <button data-lang="ro" aria-pressed="false" title="Română">RO</button>
+      <button data-lang="en" aria-pressed="false" title="English">EN</button>
+    </div>
     <span class="pill" id="rhinoPill" title="Чем читается 3D-модель"><span class="dot"></span><span id="rhinoTxt">Rhino…</span></span>
   </header>
 
@@ -311,6 +317,416 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
 </div>
 
 <script>
+// ---- interface language: Russian (the source text), Romanian, English.
+// Every string is written in Russian and looked up here by that text, so a
+// string with no translation falls back to Russian rather than to nothing.
+// The findings themselves come from the Python checks and stay in Russian.
+const TR = {
+  ro: {
+    "Проверка заказа": "Verificarea comenzii",
+    "Чем читается 3D-модель": "Cu ce se citește modelul 3D",
+    "Папка заказа": "Dosarul comenzii",
+    "Обзор…": "Răsfoire…",
+    "Проверить": "Verifică",
+    "Папка, в которой лежат": "Dosarul care conține",
+    "(xlsx),": "(xlsx),",
+    "(программы MPR) и": "(programe MPR) și",
+    "(модель DXF).": "(model DXF).",
+    "Проверяю…": "Verific…",
+    "Если модель ещё не читалась, Rhino открывает её — до минуты.": "Prima citire a modelului poate dura până la un minut.",
+    "Открыть папку": "Deschide dosarul",
+    "Копировать список": "Copiază lista",
+    "Проверить снова": "Verifică din nou",
+    "3D-модель": "Model 3D",
+    "Слои": "Straturi",
+    "Изометрия": "Izometric",
+    "Изо": "Izo",
+    "Вид спереди": "Vedere din față",
+    "Спереди": "Față",
+    "Вид сверху": "Vedere de sus",
+    "Сверху": "Sus",
+    "Вид сбоку": "Vedere laterală",
+    "Сбоку": "Lateral",
+    "Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне":
+      "Schema de asamblare: piesele depărtate, numerotate ca în programele de găurire și colorate după material; corpul fiecărui modul (mod-1, mod-2 …) și fiecare sertar în fereastra sa",
+    "Схема сборки": "Schemă de asamblare",
+    "Как управлять видом": "Cum se controlează vederea",
+    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать, правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
+      "Clic pe o piesă — la observațiile ei. Strat: clic — ascunde sau arată, dublu clic — doar acesta. „Canturi” — arată sau ascunde canturile. Butonul stâng — rotește, dreptul sau Shift — deplasează, rotița — zoom, dublu clic — arată tot. Bara de sub vedere îi schimbă înălțimea.",
+    "Упрощённый вид: габариты тел, без отверстий — модель прочитана без сеток (нет mapbox-earcut). «Перечитать модель» после его установки покажет точную геометрию.":
+      "Vedere simplificată: gabaritele corpurilor, fără găuri — modelul a fost citit fără rețele (lipsește mapbox-earcut). După instalare, „Recitește modelul” arată geometria exactă.",
+    "Насколько далеко разнесены детали": "Cât de depărtate sunt piesele",
+    "Разнос": "Depărtare",
+    "окно: тянуть — вращать, колесо — масштаб, двойной клик — сброс": "fereastră: trage — rotește, rotița — zoom, dublu clic — resetare",
+    "Сохранить схему в PDF: окно на страницу A4, с подписями и списком деталей": "Salvează schema în PDF: o fereastră pe pagină A4, cu etichete și lista pieselor",
+    "ошибка": "eroare",
+    "предупреждение": "avertisment",
+    "инфо": "info",
+    "без замечаний": "fără observații",
+    "нет в спецификации": "nu e în detaliere",
+    "не деталь": "nu e piesă",
+    "Кромка на торце детали — по коду Banding в модели": "Cant pe muchia piesei — după codul Banding din model",
+    "кромка": "cant",
+    "В паре торцов кромка только на одном, а какой из двух — не ясно: в модели нет плоскости детали, а программа не помогла (нет программы или отверстий)":
+      "Din două muchii opuse doar una are cant și nu se știe care: modelul nu are planul piesei, iar programul nu a ajutat (lipsește programul sau găurile)",
+    "кромка — один из двух торцов": "cant — una din două muchii",
+    "Высота 3D-вида": "Înălțimea vederii 3D",
+    "Потяните, чтобы изменить высоту 3D-вида": "Trageți pentru a schimba înălțimea vederii 3D",
+    "Уровень": "Nivel",
+    "Все": "Toate",
+    "Ошибки": "Erori",
+    "Предупреждения": "Avertismente",
+    "Инфо": "Info",
+    "Группировка": "Grupare",
+    "По деталям": "Pe piese",
+    "По проверкам": "Pe verificări",
+    "Поиск: 3A, кромка, Ø8…": "Căutare: 3A, cant, Ø8…",
+    "детали без замечаний": "piese fără observații",
+    "Выберите папку заказа и нажмите": "Alegeți dosarul comenzii și apăsați",
+    "Будут сверены спецификация, программы ЧПУ и 3D-модель — друг с другом и каждая сама с собой.":
+      "Se verifică detalierea, programele CNC și modelul 3D — între ele și fiecare în parte.",
+    "Ошибка": "Eroare",
+    "Предупреждение": "Avertisment",
+    // script
+    "- схема сборки.pdf": "- schema de asamblare.pdf",
+    "· кромка": "· cant",
+    "· проверено": "· verificat",
+    "· прочитана:": "· citit:",
+    "· схема сборки ·": "· schemă de asamblare ·",
+    "в модели не найдена": "nu a fost găsită în model",
+    "из": "din",
+    "кромки на торцах деталей": "canturile pe muchiile pieselor",
+    "с ·": "s ·",
+    "шт": "buc",
+    "— не отправлять на станок": "— nu trimiteți la mașină",
+    "— проверьте": "— verificați",
+    ", DWG — через LibreDWG": ", DWG — prin LibreDWG",
+    ", инфо": ", info",
+    ", предупреждений": ", avertismente",
+    ". Rhino нужен только для других форматов.": ". Rhino e necesar doar pentru alte formate.",
+    "3D-модель не загрузилась:": "Modelul 3D nu s-a încărcat:",
+    ": ошибок": ": erori",
+    "; DWG не читается — нет LibreDWG": "; DWG nu se citește — lipsește LibreDWG",
+    "; нет mapbox-earcut — тела показаны габаритами": "; lipsește mapbox-earcut — corpurile apar ca gabarite",
+    "; сетку для 3D строит mapbox-earcut": "; rețeaua 3D o face mapbox-earcut",
+    "DXF читается напрямую (тела ACIS и XDATA)": "DXF se citește direct (corpuri ACIS și XDATA)",
+    "PDF не сохранён:": "PDF-ul nu a fost salvat:",
+    "Rhino готов": "Rhino e gata",
+    "Rhino запускается…": "Rhino pornește…",
+    "Rhino не запущен": "Rhino nu e pornit",
+    "Rhino не установлен": "Rhino nu e instalat",
+    "Rhino нужен, чтобы прочитать 3D-модель": "Rhino e necesar pentru a citi modelul 3D",
+    "Rhino открыт, скрипты недоступны": "Rhino e deschis, scripturile nu sunt disponibile",
+    "»; двойной клик — только этот слой": "”; dublu clic — doar acest strat",
+    "Без замечаний:": "Fără observații:",
+    "Браузер не поддерживает WebGL — 3D-вид недоступен.": "Browserul nu suportă WebGL — vederea 3D nu e disponibilă.",
+    "Буфер обмена недоступен": "Clipboardul nu e disponibil",
+    "Все слои скрыты — показать нечего.": "Toate straturile sunt ascunse — nimic de arătat.",
+    "Детали": "Piese",
+    "Деталь": "Piesa",
+    "Забыть сохранённый разбор и прочитать модель заново": "Uită citirea salvată și citește modelul din nou",
+    "Заказ": "Comanda",
+    "Замечаний нет": "Nicio observație",
+    "Замечаний нет.": "Nicio observație.",
+    "Запустить Rhino": "Pornește Rhino",
+    "Кромки": "Canturi",
+    "Лист": "Pagina",
+    "Материалы": "Materiale",
+    "Модель без Rhino, 3D упрощённо": "Model fără Rhino, 3D simplificat",
+    "Модель читается без Rhino": "Modelul se citește fără Rhino",
+    "Модуль": "Modulul",
+    "Не удалось открыть выбор папки:": "Nu s-a putut deschide alegerea dosarului:",
+    "Не удалось открыть:": "Nu s-a putut deschide:",
+    "Нет в спецификации": "Nu e în detaliere",
+    "Ничего не найдено по фильтру.": "Nimic nu corespunde filtrului.",
+    "Общее": "General",
+    "Открыть": "Deschide",
+    "Ошибок нет,": "Nicio eroare,",
+    "Перечитать модель": "Recitește modelul",
+    "Показан слой": "Strat afișat:",
+    "Показать": "Arată",
+    "Показать в 3D": "Arată în 3D",
+    "Показать в проводнике:": "Arată în Explorer:",
+    "Показать файл": "Arată fișierul",
+    "Проверено": "Verificat",
+    "Проверка не выполнена:": "Verificarea nu s-a efectuat:",
+    "Программы ЧПУ": "Programe CNC",
+    "Скопировано": "Copiat",
+    "Скрыть": "Ascunde",
+    "Слои:": "Straturi:",
+    "Спецификация": "Detaliere",
+    "без программы": "fără program",
+    "без слоя": "fără strat",
+    "корпус": "corp",
+    "кромка:": "cant:",
+    "напрямую": "direct",
+    "не GLB": "nu e GLB",
+    "не относится к одной детали": "nu ține de o singură piesă",
+    "не проверена": "neverificat",
+    "нет": "nu",
+    "нет модели": "fără model",
+    "нет программ": "fără programe",
+    "нет файлов": "fără fișiere",
+    "один из:": "una din:",
+    "показать все": "arată toate",
+    "проверка модели отключена": "verificarea modelului e oprită",
+    "пропущена": "omis",
+    "тело": "corp",
+    "ящик": "sertar",
+    // names of the checks (check_order.py)
+    "Кромка: спецификация ↔ программы": "Cant: detaliere ↔ programe",
+    "Программа ЧПУ": "Program CNC",
+    "Общий лист ↔ листы по материалам": "Lista generală ↔ listele pe materiale",
+    "Ячейки кромки": "Celulele cantului",
+    "Имя программы": "Numele programului",
+    "Метка кромки": "Marcajul cantului",
+    "Размер программы": "Dimensiunea programului",
+    "Сторона кромки": "Latura cantului",
+    "Чтение файла": "Citirea fișierului",
+    "Тело модели": "Corpul modelului",
+    "Атрибуты модели": "Atributele modelului",
+    "Толщина материала": "Grosimea materialului",
+    "Пересечение деталей": "Intersecția pieselor",
+    "Ответное отверстие": "Gaura pereche",
+    "Модель ↔ спецификация": "Model ↔ detaliere",
+    "Количество": "Cantitate",
+    "Кромка в модели": "Cantul în model",
+    "Отверстия: модель ↔ программа": "Găuri: model ↔ program",
+    "Нет программы": "Fără program",
+    "Структура файла": "Structura fișierului",
+    "Координаты": "Coordonate",
+    "Глубина": "Adâncime",
+    "Диаметр": "Diametru",
+    "Паз": "Canal",
+    "Контур": "Contur",
+  },
+  en: {
+    "Проверка заказа": "Order check",
+    "Чем читается 3D-модель": "What reads the 3D model",
+    "Папка заказа": "Order folder",
+    "Обзор…": "Browse…",
+    "Проверить": "Check",
+    "Папка, в которой лежат": "The folder that holds",
+    "(xlsx),": "(xlsx),",
+    "(программы MPR) и": "(MPR programs) and",
+    "(модель DXF).": "(DXF model).",
+    "Проверяю…": "Checking…",
+    "Если модель ещё не читалась, Rhino открывает её — до минуты.": "Reading a model for the first time can take up to a minute.",
+    "Открыть папку": "Open folder",
+    "Копировать список": "Copy list",
+    "Проверить снова": "Check again",
+    "3D-модель": "3D model",
+    "Слои": "Layers",
+    "Изометрия": "Isometric",
+    "Изо": "Iso",
+    "Вид спереди": "Front view",
+    "Спереди": "Front",
+    "Вид сверху": "Top view",
+    "Сверху": "Top",
+    "Вид сбоку": "Side view",
+    "Сбоку": "Side",
+    "Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне":
+      "Assembly scheme: the parts exploded, labelled with their drilling-program numbers and coloured by material; each module's carcass (mod-1, mod-2 …) and each drawer in a window of its own",
+    "Схема сборки": "Assembly scheme",
+    "Как управлять видом": "How to move the view",
+    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать, правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
+      "Click a part — go to its findings. Layer: click — hide or show, double click — that layer only. \"Banding\" — show or hide the banded edges. Left button — rotate, right button or Shift — pan, wheel — zoom, double click — show all. The bar under the view changes its height.",
+    "Упрощённый вид: габариты тел, без отверстий — модель прочитана без сеток (нет mapbox-earcut). «Перечитать модель» после его установки покажет точную геометрию.":
+      "Simplified view: the bodies' boxes, no bores — the model was read without meshes (mapbox-earcut is missing). Once it is installed, \"Re-read model\" shows the exact geometry.",
+    "Насколько далеко разнесены детали": "How far apart the parts are drawn",
+    "Разнос": "Spread",
+    "окно: тянуть — вращать, колесо — масштаб, двойной клик — сброс": "window: drag — rotate, wheel — zoom, double click — reset",
+    "Сохранить схему в PDF: окно на страницу A4, с подписями и списком деталей": "Save the scheme as PDF: a window per A4 page, with labels and the parts list",
+    "ошибка": "error",
+    "предупреждение": "warning",
+    "инфо": "info",
+    "без замечаний": "no findings",
+    "нет в спецификации": "not in the cut list",
+    "не деталь": "not a part",
+    "Кромка на торце детали — по коду Banding в модели": "Banding on the part's edge — from the model's Banding code",
+    "кромка": "banding",
+    "В паре торцов кромка только на одном, а какой из двух — не ясно: в модели нет плоскости детали, а программа не помогла (нет программы или отверстий)":
+      "Only one of two opposite edges is banded and it is unclear which: the model has no plane for the part and the program could not tell (no program or no bores)",
+    "кромка — один из двух торцов": "banding — one of two edges",
+    "Высота 3D-вида": "3D view height",
+    "Потяните, чтобы изменить высоту 3D-вида": "Drag to change the height of the 3D view",
+    "Уровень": "Level",
+    "Все": "All",
+    "Ошибки": "Errors",
+    "Предупреждения": "Warnings",
+    "Инфо": "Info",
+    "Группировка": "Grouping",
+    "По деталям": "By part",
+    "По проверкам": "By check",
+    "Поиск: 3A, кромка, Ø8…": "Search: 3A, banding, Ø8…",
+    "детали без замечаний": "parts with no findings",
+    "Выберите папку заказа и нажмите": "Pick the order folder and press",
+    "Будут сверены спецификация, программы ЧПУ и 3D-модель — друг с другом и каждая сама с собой.":
+      "The cut list, the CNC programs and the 3D model are checked against each other and each on its own.",
+    "Ошибка": "Error",
+    "Предупреждение": "Warning",
+    "- схема сборки.pdf": "- assembly scheme.pdf",
+    "· кромка": "· banding",
+    "· проверено": "· checked",
+    "· прочитана:": "· read:",
+    "· схема сборки ·": "· assembly scheme ·",
+    "в модели не найдена": "not found in the model",
+    "из": "of",
+    "кромки на торцах деталей": "the banding on the part edges",
+    "с ·": "s ·",
+    "шт": "pcs",
+    "— не отправлять на станок": "— do not send to the machine",
+    "— проверьте": "— check them",
+    ", DWG — через LibreDWG": ", DWG through LibreDWG",
+    ", инфо": ", info",
+    ", предупреждений": ", warnings",
+    ". Rhino нужен только для других форматов.": ". Rhino is needed only for other formats.",
+    "3D-модель не загрузилась:": "The 3D model did not load:",
+    ": ошибок": ": errors",
+    "; DWG не читается — нет LibreDWG": "; DWG cannot be read — LibreDWG is missing",
+    "; нет mapbox-earcut — тела показаны габаритами": "; mapbox-earcut is missing — bodies are shown as boxes",
+    "; сетку для 3D строит mapbox-earcut": "; mapbox-earcut builds the 3D mesh",
+    "DXF читается напрямую (тела ACIS и XDATA)": "DXF is read directly (ACIS bodies and XDATA)",
+    "PDF не сохранён:": "PDF not saved:",
+    "Rhino готов": "Rhino ready",
+    "Rhino запускается…": "Rhino is starting…",
+    "Rhino не запущен": "Rhino not running",
+    "Rhino не установлен": "Rhino not installed",
+    "Rhino нужен, чтобы прочитать 3D-модель": "Rhino is needed to read the 3D model",
+    "Rhino открыт, скрипты недоступны": "Rhino is open, scripts unavailable",
+    "»; двойной клик — только этот слой": "\"; double click — this layer only",
+    "Без замечаний:": "No findings:",
+    "Браузер не поддерживает WebGL — 3D-вид недоступен.": "The browser does not support WebGL — no 3D view.",
+    "Буфер обмена недоступен": "Clipboard unavailable",
+    "Все слои скрыты — показать нечего.": "All layers are hidden — nothing to show.",
+    "Детали": "Parts",
+    "Деталь": "Part",
+    "Забыть сохранённый разбор и прочитать модель заново": "Forget the cached reading and read the model again",
+    "Заказ": "Order",
+    "Замечаний нет": "No findings",
+    "Замечаний нет.": "No findings.",
+    "Запустить Rhino": "Start Rhino",
+    "Кромки": "Banding",
+    "Лист": "Page",
+    "Материалы": "Materials",
+    "Модель без Rhino, 3D упрощённо": "Model without Rhino, simplified 3D",
+    "Модель читается без Rhino": "Model read without Rhino",
+    "Модуль": "Module",
+    "Не удалось открыть выбор папки:": "Could not open the folder picker:",
+    "Не удалось открыть:": "Could not open:",
+    "Нет в спецификации": "Not in the cut list",
+    "Ничего не найдено по фильтру.": "Nothing matches the filter.",
+    "Общее": "General",
+    "Открыть": "Open",
+    "Ошибок нет,": "No errors,",
+    "Перечитать модель": "Re-read model",
+    "Показан слой": "Layer shown:",
+    "Показать": "Show",
+    "Показать в 3D": "Show in 3D",
+    "Показать в проводнике:": "Show in Explorer:",
+    "Показать файл": "Show file",
+    "Проверено": "Checked",
+    "Проверка не выполнена:": "The check did not run:",
+    "Программы ЧПУ": "CNC programs",
+    "Скопировано": "Copied",
+    "Скрыть": "Hide",
+    "Слои:": "Layers:",
+    "Спецификация": "Cut list",
+    "без программы": "no program",
+    "без слоя": "no layer",
+    "корпус": "carcass",
+    "кромка:": "banding:",
+    "напрямую": "directly",
+    "не GLB": "not a GLB",
+    "не относится к одной детали": "not about a single part",
+    "не проверена": "not checked",
+    "нет": "none",
+    "нет модели": "no model",
+    "нет программ": "no programs",
+    "нет файлов": "no files",
+    "один из:": "one of:",
+    "показать все": "show all",
+    "проверка модели отключена": "model check switched off",
+    "пропущена": "skipped",
+    "тело": "body",
+    "ящик": "drawer",
+    "Кромка: спецификация ↔ программы": "Banding: cut list ↔ programs",
+    "Программа ЧПУ": "CNC program",
+    "Общий лист ↔ листы по материалам": "General list ↔ lists by material",
+    "Ячейки кромки": "Banding cells",
+    "Имя программы": "Program name",
+    "Метка кромки": "Banding mark",
+    "Размер программы": "Program size",
+    "Сторона кромки": "Banding side",
+    "Чтение файла": "Reading the file",
+    "Тело модели": "Model body",
+    "Атрибуты модели": "Model attributes",
+    "Толщина материала": "Material thickness",
+    "Пересечение деталей": "Overlapping parts",
+    "Ответное отверстие": "Mating bore",
+    "Модель ↔ спецификация": "Model ↔ cut list",
+    "Количество": "Quantity",
+    "Кромка в модели": "Banding in the model",
+    "Отверстия: модель ↔ программа": "Bores: model ↔ program",
+    "Нет программы": "No program",
+    "Структура файла": "File structure",
+    "Координаты": "Coordinates",
+    "Глубина": "Depth",
+    "Диаметр": "Diameter",
+    "Паз": "Groove",
+    "Контур": "Contour",
+  },
+};
+// plural forms, keyed by the Russian "many" form: [one, other]
+const PL = {
+  ro: { "ошибок": ["eroare", "erori"], "предупреждений": ["avertisment", "avertismente"], "деталей": ["piesă", "piese"],
+        "программ": ["program", "programe"], "тел": ["corp", "corpuri"] },
+  en: { "ошибок": ["error", "errors"], "предупреждений": ["warning", "warnings"], "деталей": ["part", "parts"],
+        "программ": ["program", "programs"], "тел": ["body", "bodies"] },
+};
+let LANG = "ru";
+try { LANG = localStorage.getItem("lang") || ((navigator.language || "").startsWith("ro") ? "ro" : "ru"); } catch (e) {}
+if (!TR[LANG] && LANG !== "ru") LANG = "ru";
+// the text in the current language; the leading and trailing blanks of the
+// Russian text are kept, so fragments glued with "+" keep their spaces
+function T(s) {
+  if (LANG === "ru" || s == null) return s;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(String(s));
+  const t = TR[LANG][m[2]];
+  return t == null ? s : m[1] + t + m[3];
+}
+function plural(n, one, few, many) {
+  if (LANG !== "ru") {
+    const f = (PL[LANG] || {})[many];
+    if (f) {
+      if (LANG === "en") return n + " " + (n === 1 ? f[0] : f[1]);
+      const m = n % 100;                                   // Romanian: 20 de erori
+      return n + " " + (n === 1 ? f[0] : n === 0 || (m >= 1 && m <= 19) ? f[1] : "de " + f[1]);
+    }
+  }
+  const m10 = n % 10, m100 = n % 100;
+  return n + " " + (m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many);
+}
+// the static page: its Russian text nodes and attributes, found once
+const STATIC = [];
+function collectStatic() {
+  const CY = /[А-Яа-яЁё]/;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (n.parentNode.closest("script, style")) continue;
+    if (CY.test(n.nodeValue)) STATIC.push([n, null, n.nodeValue]);
+  }
+  document.body.querySelectorAll("[title], [placeholder], [aria-label]").forEach((e) => {
+    ["title", "placeholder", "aria-label"].forEach((a) => { const v = e.getAttribute(a); if (v && CY.test(v)) STATIC.push([e, a, v]); });
+  });
+  STATIC.push([document, "title", document.title]);
+}
+function applyStatic() {
+  STATIC.forEach(([n, a, v]) => { if (n === document) document.title = T(v); else if (a) n.setAttribute(a, T(v)); else n.nodeValue = T(v); });
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("#lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === LANG)));
+}
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let report = null, level = "all", groupBy = "part";
@@ -324,22 +740,24 @@ async function api(path, body) {
   return j;
 }
 
+let lastRhino = null;
 function setRhino(st, rd) {
+  lastRhino = [st, rd];
   const pill = $("rhinoPill"), t = $("rhinoTxt");
   if (rd && rd.open) {
     pill.style.color = rd.mesh ? "var(--ok)" : "var(--warn)";
-    t.textContent = rd.mesh ? "Модель читается без Rhino" : "Модель без Rhino, 3D упрощённо";
-    pill.title = "DXF читается напрямую (тела ACIS и XDATA)" + (rd.dwg ? ", DWG — через LibreDWG" : "; DWG не читается — нет LibreDWG")
-      + (rd.mesh ? "; сетку для 3D строит mapbox-earcut" : "; нет mapbox-earcut — тела показаны габаритами")
-      + ". Rhino нужен только для других форматов.";
+    t.textContent = rd.mesh ? T("Модель читается без Rhino") : T("Модель без Rhino, 3D упрощённо");
+    pill.title = T("DXF читается напрямую (тела ACIS и XDATA)") + (rd.dwg ? T(", DWG — через LibreDWG") : T("; DWG не читается — нет LibreDWG"))
+      + (rd.mesh ? T("; сетку для 3D строит mapbox-earcut") : T("; нет mapbox-earcut — тела показаны габаритами"))
+      + T(". Rhino нужен только для других форматов.");
     return;
   }
-  pill.title = "Rhino нужен, чтобы прочитать 3D-модель";
+  pill.title = T("Rhino нужен, чтобы прочитать 3D-модель");
   if (!st) return;
-  if (!st.installed) { pill.style.color = "var(--muted)"; t.textContent = "Rhino не установлен"; }
-  else if (st.reachable) { pill.style.color = "var(--ok)"; t.textContent = "Rhino готов"; }
-  else if (st.running) { pill.style.color = "var(--warn)"; t.textContent = "Rhino открыт, скрипты недоступны"; }
-  else { pill.style.color = "var(--muted)"; t.textContent = "Rhino не запущен"; }
+  if (!st.installed) { pill.style.color = "var(--muted)"; t.textContent = T("Rhino не установлен"); }
+  else if (st.reachable) { pill.style.color = "var(--ok)"; t.textContent = T("Rhino готов"); }
+  else if (st.running) { pill.style.color = "var(--warn)"; t.textContent = T("Rhino открыт, скрипты недоступны"); }
+  else { pill.style.color = "var(--muted)"; t.textContent = T("Rhino не запущен"); }
 }
 
 function renderRecent(list) {
@@ -359,7 +777,7 @@ async function refreshState() {
 async function browse() {
   $("browse").disabled = true;
   try { const r = await api("/api/pick", { start: $("path").value }); if (r.path) { $("path").value = r.path; run(); } }
-  catch (e) { showFatal("Не удалось открыть выбор папки: " + e.message); }
+  catch (e) { showFatal(T("Не удалось открыть выбор папки: ") + e.message); }
   finally { $("browse").disabled = false; }
 }
 
@@ -374,29 +792,24 @@ async function run(opts) {
     const r = await api("/api/run", Object.assign({ path }, opts || {}));
     if (r.fatal) { $("result").classList.add("hidden"); showFatal(r.fatal); return; }
     report = r; render(); setRhino(r.rhino, r.reader); refreshState();
-  } catch (e) { showFatal("Проверка не выполнена: " + e.message); }
+  } catch (e) { showFatal(T("Проверка не выполнена: ") + e.message); }
   finally { $("busy").classList.add("hidden"); $("run").disabled = $("again").disabled = false; }
 }
 
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  return n + " " + (m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many);
-}
-
-function render() {
+function render(keepModel) {
   const r = report, c = r.counts;
   $("result").classList.remove("hidden");
   const v = $("verdict");
   v.className = "panel verdict " + (c.error ? "err" : c.warning ? "warn" : "ok");
-  $("vBig").textContent = c.error ? plural(c.error, "ошибка", "ошибки", "ошибок") + " — не отправлять на станок"
-    : c.warning ? "Ошибок нет, " + plural(c.warning, "предупреждение", "предупреждения", "предупреждений") + " — проверьте"
-    : "Замечаний нет";
-  $("vSub").textContent = "Заказ " + r.name + " · проверено " + r.checked_at + " · " + r.duration + " с · " + r.order;
+  $("vBig").textContent = c.error ? plural(c.error, "ошибка", "ошибки", "ошибок") + T(" — не отправлять на станок")
+    : c.warning ? T("Ошибок нет, ") + plural(c.warning, "предупреждение", "предупреждения", "предупреждений") + T(" — проверьте")
+    : T("Замечаний нет");
+  $("vSub").textContent = T("Заказ ") + r.name + T(" · проверено ") + r.checked_at + " · " + r.duration + T(" с · ") + r.order;
   $("nAll").textContent = c.error + c.warning + c.info; $("nError").textContent = c.error;
   $("nWarning").textContent = c.warning; $("nInfo").textContent = c.info;
   renderSources(r);
   renderList();
-  V.load(r);
+  if (keepModel) V.relang(); else V.load(r);
 }
 
 function renderSources(r) {
@@ -411,34 +824,34 @@ function renderSources(r) {
   };
   const openBtn = (label, path) => { const b = el("button", "btn small", label); b.onclick = () => openPath(path); return b; };
   const x = s.xlsx || {};
-  card("Спецификация", x.status === "ok" ? plural(x.lines, "деталь", "детали", "деталей") : "нет файлов",
-       x.files ? x.files.join(", ") : "", x.status !== "ok", [openBtn("Открыть", r.order + "\\Detaliere")]);
+  card(T("Спецификация"), x.status === "ok" ? plural(x.lines, "деталь", "детали", "деталей") : T("нет файлов"),
+       x.files ? x.files.join(", ") : "", x.status !== "ok", [openBtn(T("Открыть"), r.order + "\\Detaliere")]);
   const m = s.mpr || {};
-  card("Программы ЧПУ", m.status === "ok" ? plural(m.count, "программа", "программы", "программ") : "нет программ",
-       m.dir || "", m.status !== "ok", m.dir ? [openBtn("Открыть", m.dir)] : []);
+  card(T("Программы ЧПУ"), m.status === "ok" ? plural(m.count, "программа", "программы", "программ") : T("нет программ"),
+       m.dir || "", m.status !== "ok", m.dir ? [openBtn(T("Открыть"), m.dir)] : []);
   const md = s.model || {};
   const acts = [];
-  if (md.file) acts.push(openBtn("Показать файл", md.file));
+  if (md.file) acts.push(openBtn(T("Показать файл"), md.file));
   if (md.status === "not_checked") {
     if (r.rhino && r.rhino.installed && !r.rhino.running && !(r.reader && r.reader.open)) {
-      const b = el("button", "btn small", "Запустить Rhino");
-      b.onclick = async () => { b.disabled = true; try { await api("/api/rhino"); b.textContent = "Rhino запускается…"; } catch (e) { showFatal(e.message); } };
+      const b = el("button", "btn small", T("Запустить Rhino"));
+      b.onclick = async () => { b.disabled = true; try { await api("/api/rhino"); b.textContent = T("Rhino запускается…"); } catch (e) { showFatal(e.message); } };
       acts.push(b);
     }
-    const b2 = el("button", "btn small", "Проверить снова"); b2.onclick = () => run(); acts.push(b2);
+    const b2 = el("button", "btn small", T("Проверить снова")); b2.onclick = () => run(); acts.push(b2);
   } else if (md.status === "ok" && ((r.reader && r.reader.open) || (r.rhino && r.rhino.reachable))) {
-    const b3 = el("button", "btn small", "Перечитать модель"); b3.title = "Забыть сохранённый разбор и прочитать модель заново";
+    const b3 = el("button", "btn small", T("Перечитать модель")); b3.title = T("Забыть сохранённый разбор и прочитать модель заново");
     b3.onclick = () => run({ refresh_model: true }); acts.push(b3);
   }
   const mv = md.status === "ok" ? plural(md.bodies || 0, "тело", "тела", "тел")
-           : md.status === "absent" ? "нет модели" : md.status === "skipped" ? "пропущена" : "не проверена";
-  const via = { "libredwg+dxf2mpr": "LibreDWG", dxf2mpr: "напрямую", rhino: "Rhino" }[md.reader] || "";
-  card("3D-модель", mv, md.status === "ok" ? (md.file || "").split(/[\\/]/).pop() + (via ? " · прочитана: " + via : "")
-       : md.reason || (md.status === "skipped" ? "проверка модели отключена" : ""),
+           : md.status === "absent" ? T("нет модели") : md.status === "skipped" ? T("пропущена") : T("не проверена");
+  const via = { "libredwg+dxf2mpr": "LibreDWG", dxf2mpr: T("напрямую"), rhino: "Rhino" }[md.reader] || "";
+  card(T("3D-модель"), mv, md.status === "ok" ? (md.file || "").split(/[\\/]/).pop() + (via ? T(" · прочитана: ") + via : "")
+       : md.reason || (md.status === "skipped" ? T("проверка модели отключена") : ""),
        md.status !== "ok", acts);
 }
 
-async function openPath(p) { try { await api("/api/open", { path: p }); } catch (e) { showFatal("Не удалось открыть: " + p); } }
+async function openPath(p) { try { await api("/api/open", { path: p }); } catch (e) { showFatal(T("Не удалось открыть: ") + p); } }
 
 function visible() {
   const q = $("q").value.trim().toLowerCase();
@@ -451,19 +864,19 @@ const LV = { error: "Ошибка", warning: "Предупреждение", inf
 
 function findingRow(f, withPart) {
   const row = el("div", "f " + f.level);
-  const ic = el("div", "ic", ICON[f.level]); ic.title = LV[f.level];
+  const ic = el("div", "ic", ICON[f.level]); ic.title = T(LV[f.level]);
   const mid = el("div");
-  mid.append(el("div", "lbl", f.code_name + " · " + f.check_name));
+  mid.append(el("div", "lbl", T(f.code_name) + " · " + T(f.check_name)));
   const msg = el("div", "msg");
   if (withPart && f.part) msg.append(el("span", "nrref", f.part));
   msg.append(document.createTextNode(f.msg));
   mid.append(msg);
   row.append(ic, mid);
-  if (f.file) { const b = el("button", "file", f.file_name); b.title = "Показать в проводнике: " + f.file; b.onclick = () => openPath(f.file); row.append(b); }
+  if (f.file) { const b = el("button", "file", f.file_name); b.title = T("Показать в проводнике: ") + f.file; b.onclick = () => openPath(f.file); row.append(b); }
   else row.append(el("span"));
   if (f._bodies && f._bodies.length && V.ready()) {
     row.dataset.bodies = "," + f._bodies.join(",") + ",";
-    row.title = "Показать в 3D";
+    row.title = T("Показать в 3D");
     row.onclick = (e) => { if (e.target.closest("button") || String(getSelection())) return; V.select(f._bodies); };
   }
   return row;
@@ -472,9 +885,9 @@ function findingRow(f, withPart) {
 function partHead(p) {
   const h = el("div", "ghead");
   h.append(el("span", "nr", p.nr), el("span", "gname", p.name || ""));
-  const dims = [p.L != null ? fmt(p.L) + " × " + fmt(p.W) : null, p.qty != null ? fmt(p.qty) + " шт" : null, p.material,
-                "кромка: " + (p.edges.length ? p.edges.join(" ") : "нет"),
-                p.programs.length ? plural(p.programs.length, "программа", "программы", "программ") : "без программы"].filter(Boolean);
+  const dims = [p.L != null ? fmt(p.L) + " × " + fmt(p.W) : null, p.qty != null ? fmt(p.qty) + T(" шт") : null, p.material,
+                T("кромка: ") + (p.edges.length ? p.edges.join(" ") : T("нет")),
+                p.programs.length ? plural(p.programs.length, "программа", "программы", "программ") : T("без программы")].filter(Boolean);
   h.append(el("span", "gmeta", dims.join(" · ")), el("span", "sp"));
   return h;
 }
@@ -483,7 +896,7 @@ const fmt = (x) => (Math.round(x * 10) / 10).toString();
 function levelPill(fs) {
   const box = el("span");
   ["error", "warning", "info"].forEach((l) => { const n = fs.filter((f) => f.level === l).length;
-    if (n) { const s = el("span", "count c-" + l, n); s.title = LV[l]; box.append(s); } });
+    if (n) { const s = el("span", "count c-" + l, n); s.title = T(LV[l]); box.append(s); } });
   return box;
 }
 
@@ -494,7 +907,7 @@ function renderList() {
     const general = fs.filter((f) => !f.part);
     if (general.length) {
       const g = el("div", "panel group"); const h = el("div", "ghead"); g.id = "grp-general";
-      h.append(el("span", "gname", "Общее"), el("span", "gmeta", "не относится к одной детали"), el("span", "sp"), levelPill(general));
+      h.append(el("span", "gname", T("Общее")), el("span", "gmeta", T("не относится к одной детали")), el("span", "sp"), levelPill(general));
       g.append(h); general.forEach((f) => g.append(findingRow(f, false))); box.append(g);
     }
     const clean = [];
@@ -508,32 +921,32 @@ function renderList() {
     const orphan = fs.filter((f) => f.part && !report.parts.some((p) => p.nr === f.part));
     if (orphan.length) {
       const g = el("div", "panel group"); const h = el("div", "ghead"); g.id = "grp-orphan";
-      h.append(el("span", "gname", "Нет в спецификации"), el("span", "sp"), levelPill(orphan));
+      h.append(el("span", "gname", T("Нет в спецификации")), el("span", "sp"), levelPill(orphan));
       g.append(h); orphan.forEach((f) => g.append(findingRow(f, true))); box.append(g);
     }
     if ($("showOk").checked && clean.length && !$("q").value.trim() && level === "all") {
-      const d = el("div", "panel clean"); d.append(el("h3", null, "Без замечаний: " + plural(clean.length, "деталь", "детали", "деталей")));
+      const d = el("div", "panel clean"); d.append(el("h3", null, T("Без замечаний: ") + plural(clean.length, "деталь", "детали", "деталей")));
       const l = el("div", "oklist");
       clean.forEach((p) => { const s = el("span", "okp"); s.append(el("b", null, p.nr), document.createTextNode(" " + (p.name || ""))); s.title = p.material + " · " + fmt(p.L) + "×" + fmt(p.W); s.id = "part-" + p.nr; partClick(s, p.nr); l.append(s); });
       d.append(l); box.append(d);
     }
   } else {
     const groups = new Map();
-    fs.forEach((f) => { const k = f.code_name + " · " + f.check_name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
+    fs.forEach((f) => { const k = T(f.code_name) + " · " + T(f.check_name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
     [...groups.entries()].sort((a, b) => rank(b[1]) - rank(a[1])).forEach(([k, list]) => {
       const g = el("div", "panel group"); const h = el("div", "ghead");
       h.append(el("span", "gname", k), el("span", "sp"), levelPill(list)); g.append(h);
       list.forEach((f) => g.append(findingRow(f, true))); box.append(g);
     });
   }
-  if (!box.children.length) box.append(el("div", "panel empty", fs.length ? "" : (report.findings.length ? "Ничего не найдено по фильтру." : "Замечаний нет.")));
+  if (!box.children.length) box.append(el("div", "panel empty", fs.length ? "" : (report.findings.length ? T("Ничего не найдено по фильтру.") : T("Замечаний нет."))));
   V.markList();
 }
 
 /* A part card or chip selects the part's bodies in the 3D view. */
 function partClick(node, nr) {
   if (!V.ready()) return;
-  node.title = (node.title ? node.title + "\n" : "") + "Показать в 3D";
+  node.title = (node.title ? node.title + "\n" : "") + T("Показать в 3D");
   node.addEventListener("click", (e) => { if (e.target.closest("button")) return; V.selectPart(nr); });
 }
 
@@ -558,11 +971,11 @@ function goToBody(i) {
 const rank = (l) => l.reduce((s, f) => s + (f.level === "error" ? 1e6 : f.level === "warning" ? 1e3 : 1), 0);
 
 function copyText() {
-  const lines = ["Заказ " + report.name + " — " + report.order, "Проверено " + report.checked_at + ": ошибок " + report.counts.error +
-    ", предупреждений " + report.counts.warning + ", инфо " + report.counts.info, ""];
-  visible().forEach((f) => lines.push("[" + LV[f.level] + "] " + (f.part ? f.part + " " : "") + f.code_name + ": " + f.msg + (f.file_name ? " (" + f.file_name + ")" : "")));
-  navigator.clipboard.writeText(lines.join("\n")).then(() => { $("copy").textContent = "Скопировано"; setTimeout(() => $("copy").textContent = "Копировать список", 1500); },
-    () => showFatal("Буфер обмена недоступен"));
+  const lines = [T("Заказ ") + report.name + " — " + report.order, T("Проверено ") + report.checked_at + T(": ошибок ") + report.counts.error +
+    T(", предупреждений ") + report.counts.warning + T(", инфо ") + report.counts.info, ""];
+  visible().forEach((f) => lines.push("[" + T(LV[f.level]) + "] " + (f.part ? f.part + " " : "") + T(f.code_name) + ": " + f.msg + (f.file_name ? " (" + f.file_name + ")" : "")));
+  navigator.clipboard.writeText(lines.join("\n")).then(() => { $("copy").textContent = T("Скопировано"); setTimeout(() => $("copy").textContent = T("Копировать список"), 1500); },
+    () => showFatal(T("Буфер обмена недоступен")));
 }
 
 function setSeg(id, attr, val) { document.querySelectorAll("#" + id + " button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset[attr] === val))); }
@@ -629,6 +1042,9 @@ const V = (() => {
     const t = 1 / Math.tan(f / 2);
     return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0];
   }
+  function ortho(hw, hh, n, fa) {
+    return [1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (fa - n), 0, 0, 0, -(fa + n) / (fa - n), 1];
+  }
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -675,7 +1091,7 @@ const V = (() => {
   // ---- GLB -> flat triangles with face normals, plus the open edges
   function parseGlb(buf) {
     const dv = new DataView(buf);
-    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("не GLB");
+    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error(T("не GLB"));
     let off = 12, json = null, bin = null;
     while (off < buf.byteLength) {
       const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
@@ -917,15 +1333,15 @@ const V = (() => {
   const ST = { error: "ошибка", warning: "предупреждение", info: "инфо", ok: "без замечаний", none: "нет в спецификации", other: "не деталь" };
   function label(i) {
     const inf = info.get(i) || {}, p = inf.nr && report.parts.find((x) => x.nr === inf.nr);
-    const head = p ? p.nr + " · " + (p.name || "") : inf.id ? "ID " + inf.id : "тело " + i;
-    return head + " — " + ST[status.get(i)] + (inf.layer ? " · " + inf.layer : "") + bandText(inf);
+    const head = p ? p.nr + " · " + (p.name || "") : inf.id ? "ID " + inf.id : T("тело ") + i;
+    return head + " — " + T(ST[status.get(i)]) + (inf.layer ? " · " + inf.layer : "") + bandText(inf);
   }
 
   function bandText(inf) {
     if (!inf.band) return "";
     const bs = inf.bands || [], sure = bs.filter((x) => x.sure).map((x) => x.face), maybe = bs.filter((x) => !x.sure).map((x) => x.face);
-    let t = " · кромка " + inf.band;
-    if (sure.length || maybe.length) t += ": " + [sure.join(", "), maybe.length ? "один из: " + maybe.join(" / ") : ""].filter(Boolean).join("; ");
+    let t = T(" · кромка ") + inf.band;
+    if (sure.length || maybe.length) t += ": " + [sure.join(", "), maybe.length ? T("один из: ") + maybe.join(" / ") : ""].filter(Boolean).join("; ");
     return t;
   }
 
@@ -959,7 +1375,7 @@ const V = (() => {
     const need = new Set(list.map((i) => (byI.get(i) || {}).layer).filter((l) => hidden.has(l)));
     if (!need.size) return;
     need.forEach((l) => hidden.delete(l)); saveLayers(); renderLayers();
-    flashNote("Показан слой " + [...need].join(", "));
+    flashNote(T("Показан слой ") + [...need].join(", "));
   }
 
   // ---- layers (materials): show / hide
@@ -974,19 +1390,19 @@ const V = (() => {
     if (bands.length) {
       const c = el("button", "lchip bandchip");
       c.setAttribute("aria-pressed", String(showBands));
-      c.title = (showBands ? "Скрыть" : "Показать") + " кромки на торцах деталей";
-      c.append(el("span", "box", "✓"), el("span", null, "Кромки"), el("span", "n", new Set(bands.map((x) => x.i)).size));
+      c.title = (showBands ? T("Скрыть") : T("Показать")) + T(" кромки на торцах деталей");
+      c.append(el("span", "box", "✓"), el("span", null, T("Кромки")), el("span", "n", new Set(bands.map((x) => x.i)).size));
       c.onclick = () => { showBands = !showBands; try { localStorage.setItem("showBands", showBands ? "1" : "0"); } catch (e) {}
         renderLayers(); draw(); };
       box.append(c);
     }
     if (names.length < 2) return;
-    box.append(el("span", "lbl", "Слои:"));
+    box.append(el("span", "lbl", T("Слои:")));
     names.forEach((name) => {
       const c = el("button", "lchip");
       c.setAttribute("aria-pressed", String(!hidden.has(name)));
-      c.title = (hidden.has(name) ? "Показать" : "Скрыть") + " «" + (name || "без слоя") + "»; двойной клик — только этот слой";
-      c.append(el("span", "box", "✓"), el("span", null, name || "без слоя"), el("span", "n", count.get(name)));
+      c.title = (hidden.has(name) ? T("Показать") : T("Скрыть")) + " «" + (name || T("без слоя")) + T("»; двойной клик — только этот слой");
+      c.append(el("span", "box", "✓"), el("span", null, name || T("без слоя")), el("span", "n", count.get(name)));
       let t = null;
       c.onclick = () => { clearTimeout(t); t = setTimeout(() => setLayers(() => {
         if (hidden.has(name)) hidden.delete(name); else hidden.add(name); }), 220); };
@@ -996,7 +1412,7 @@ const V = (() => {
       box.append(c);
     });
     if (names.some((n) => hidden.has(n))) {
-      const all = el("button", "lall", "показать все"); all.onclick = () => setLayers(() => hidden.clear()); box.append(all);
+      const all = el("button", "lall", T("показать все")); all.onclick = () => setLayers(() => hidden.clear()); box.append(all);
     }
   }
   function bodiesOf(nr) { return bodies.filter((b) => (info.get(b.i) || {}).nr === nr).map((b) => b.i); }
@@ -1006,7 +1422,7 @@ const V = (() => {
     revealLayers(list);
     const same = list.length && list.length === sel.size && list.every((i) => sel.has(i));
     select(same ? [] : list);
-    if (!same && !list.length) flashNote("Деталь " + nr + " в модели не найдена");
+    if (!same && !list.length) flashNote(T("Деталь ") + nr + T(" в модели не найдена"));
   }
   function markList() {
     const nrs = new Set([...sel].map((i) => (info.get(i) || {}).nr).filter(Boolean));
@@ -1026,7 +1442,7 @@ const V = (() => {
     info = new Map(m.bodies.map((b) => [b.i, b]));
     $("vnote").classList.toggle("hidden", !m.approx);
     const empty = $("vempty");
-    if (!gl && okGl && !initGl()) { empty.textContent = "Браузер не поддерживает WebGL — 3D-вид недоступен."; empty.classList.remove("hidden"); return; }
+    if (!gl && okGl && !initGl()) { empty.textContent = T("Браузер не поддерживает WebGL — 3D-вид недоступен."); empty.classList.remove("hidden"); return; }
     if (!okGl) return;
     const url = m.url + "?t=" + encodeURIComponent(r.checked_at);
     try {
@@ -1051,7 +1467,7 @@ const V = (() => {
       renderList();   // the list now knows the bodies: cards become clickable
       draw();
     } catch (e) {
-      bodies = []; empty.textContent = "3D-модель не загрузилась: " + e.message; empty.classList.remove("hidden");
+      bodies = []; empty.textContent = T("3D-модель не загрузилась: ") + e.message; empty.classList.remove("hidden");
     }
   }
 
@@ -1092,10 +1508,10 @@ const V = (() => {
     const many = mods.size > 1 || [...mods.keys()].some((m) => m > 0);
     const wins = [];
     [...mods.keys()].sort((a, b) => a - b).forEach((m) => {
-      const list = mods.get(m), pre = many ? "Модуль " + (m || "—") + " · " : "";
+      const list = mods.get(m), pre = many ? T("Модуль ") + (m || "—") + " · " : "";
       const isDrawer = (b) => /^sertar$/i.test(((info.get(b.i) || {}).open || "").trim());
       const carcass = list.filter((b) => !isDrawer(b)), dr = list.filter(isDrawer);
-      if (carcass.length) wins.push({ title: pre + "корпус", items: carcass, big: true });
+      if (carcass.length) wins.push({ key: m + "|c", title: pre + T("корпус"), items: carcass, big: true });
       // drawers: parts that touch one another, within 1.5 mm
       const left = new Set(dr), groups = [];
       while (left.size) {
@@ -1105,7 +1521,7 @@ const V = (() => {
       }
       const top = (g) => Math.max(...g.map((b) => b.hi[1])), lx = (g) => Math.min(...g.map((b) => b.lo[0]));
       groups.sort((a, b) => (Math.abs(top(a) - top(b)) > 0.02 ? top(b) - top(a) : lx(a) - lx(b)));
-      groups.forEach((g, k) => wins.push({ title: pre + "ящик " + (k + 1), items: g, big: false }));
+      groups.forEach((g, k) => wins.push({ key: m + "|d" + k, title: pre + T("ящик ") + (k + 1), items: g, big: false }));
     });
     return wins;
   }
@@ -1168,18 +1584,24 @@ const V = (() => {
       for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b.lo[k] + o[k]); hi[k] = Math.max(hi[k], b.hi[k] + o[k]); } });
     const r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 || 1;
     const t = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-    // the nearest distance at which every corner of every part is in the frame
+    // orthographic, as an assembly drawing is: parallel edges stay parallel and
+    // a part is drawn the same size wherever it lies. The frame is the
+    // smallest that holds every corner of every part, with a 10 % margin.
     const cp = Math.cos(win.pitch), z = [cp * Math.sin(win.yaw), Math.sin(win.pitch), cp * Math.cos(win.yaw)];
     const x = norm(cross([0, 1, 0], z)), y = cross(z, x);
-    const ty = Math.tan(cam.fov / 2) * 0.9, tx = ty * aspect;
-    let dist = 0;
+    let mx = 0, my = 0, xl = 1e9, xh = -1e9, yl = 1e9, yh = -1e9;
     win.items.forEach((b) => { const o = off.get(b);
       for (let c = 0; c < 8; c++) {
         const p = [(c & 1 ? b.hi[0] : b.lo[0]) + o[0] - t[0], (c & 2 ? b.hi[1] : b.lo[1]) + o[1] - t[1], (c & 4 ? b.hi[2] : b.lo[2]) + o[2] - t[2]];
-        const pz = dot(p, z);
-        dist = Math.max(dist, pz + Math.abs(dot(p, x)) / tx, pz + Math.abs(dot(p, y)) / ty);
+        const px = dot(p, x), py = dot(p, y);
+        xl = Math.min(xl, px); xh = Math.max(xh, px); yl = Math.min(yl, py); yh = Math.max(yh, py);
       } });
-    return { t, r, dist: Math.max(dist, r * 0.5) * (win.zoom || 1), yaw: win.yaw, pitch: win.pitch };
+    // centre the frame on what is drawn, not on the box round it
+    const sx = (xl + xh) / 2, sy = (yl + yh) / 2;
+    for (let k = 0; k < 3; k++) t[k] += x[k] * sx + y[k] * sy;
+    mx = (xh - xl) / 2; my = (yh - yl) / 2;
+    const half = Math.max(my, mx / aspect, r * 0.05) / 0.9 * (win.zoom || 1);
+    return { t, r, dist: r * 3, half, yaw: win.yaw, pitch: win.pitch };
   }
   // one window, rendered at w x h CSS px (times ss for smoothing) into ctx
   function renderWin(win, ctx, w, h, opt) {
@@ -1202,7 +1624,7 @@ const V = (() => {
     const c = schCam(win, w / h), cp = Math.cos(c.pitch);
     const e = [c.t[0] + c.dist * cp * Math.sin(c.yaw), c.t[1] + c.dist * Math.sin(c.pitch), c.t[2] + c.dist * cp * Math.cos(c.yaw)];
     const view = lookAt(e, c.t, [0, 1, 0]);
-    const proj = persp(cam.fov, w / h, Math.max(c.dist - c.r * 1.6, c.dist * 0.01), c.dist + c.r * 1.6);
+    const proj = ortho(c.half * w / h, c.half, c.dist - c.r * 1.6, c.dist + c.r * 1.6);
     const pv = mul(proj, view), mats = matColors();
     gl.bindFramebuffer(gl.FRAMEBUFFER, schFb);
     gl.viewport(0, 0, W, H);
@@ -1236,7 +1658,7 @@ const V = (() => {
       const pc = ctr(b), x = m[0] * pc[0] + m[4] * pc[1] + m[8] * pc[2] + m[12], y = m[1] * pc[0] + m[5] * pc[1] + m[9] * pc[2] + m[13],
             ww = m[3] * pc[0] + m[7] * pc[1] + m[11] * pc[2] + m[15];
       if (ww <= 0) return;
-      const inf = info.get(b.i) || {}, text = inf.nr || inf.id || "тело " + b.i;
+      const inf = info.get(b.i) || {}, text = inf.nr || inf.id || T("тело ") + b.i;
       lab.push({ ax: ox + (x / ww * 0.5 + 0.5) * w, ay: oy + (0.5 - y / ww * 0.5) * h, text, q });
     });
     ctx.font = "700 " + fs + "px Consolas, 'Cascadia Mono', monospace";
@@ -1276,13 +1698,13 @@ const V = (() => {
   // ---- the windows on screen
   function schemeBuild() {
     const grid = $("schgrid"); grid.replaceChildren();
-    const keep = new Map(SCH.wins.map((w) => [w.title, w]));
-    SCH.wins = schemeWindows().map((w) => { const old = keep.get(w.title);
+    const keep = new Map(SCH.wins.map((w) => [w.key, w]));
+    SCH.wins = schemeWindows().map((w) => { const old = keep.get(w.key);
       // a drawer is seen from behind and above: from the front its façade hides the box
       w.home = w.big ? [0.62, 0.38] : [0.62 + Math.PI, 0.62];
       return Object.assign(w, { yaw: old ? old.yaw : w.home[0], pitch: old ? old.pitch : w.home[1], zoom: old ? old.zoom : 1 }); })
       .map((w) => Object.assign(w, { items: w.items.filter(shown) })).filter((w) => w.items.length);   // hidden layers: grouped, not drawn
-    if (!SCH.wins.length) { grid.append(el("div", "schnote", "Все слои скрыты — показать нечего.")); return; }
+    if (!SCH.wins.length) { grid.append(el("div", "schnote", T("Все слои скрыты — показать нечего."))); return; }
     SCH.wins.forEach((w) => {
       w.off = explode(w.items, SCH.spread);
       const box = el("div", "schwin" + (w.big && SCH.wins.length > 1 ? " big" : ""));
@@ -1304,7 +1726,7 @@ const V = (() => {
     const mats = matColors(), leg = $("schLeg"); leg.replaceChildren();
     const used = new Set(SCH.wins.flatMap((w) => w.items.map((b) => b.layer)));
     mats.forEach((c, n) => { if (!used.has(n)) return; const s2 = el("span"); const sw = el("i", "sw"); sw.style.background = c;
-      s2.append(sw, document.createTextNode(n || "без слоя")); leg.append(s2); });
+      s2.append(sw, document.createTextNode(n || T("без слоя"))); leg.append(s2); });
     requestAnimationFrame(() => SCH.wins.forEach((w) => schemePaint(w)));
   }
   function schemePaint(w, ss) {
@@ -1342,16 +1764,16 @@ const V = (() => {
         const g = c.getContext("2d");
         g.fillStyle = "#fff"; g.fillRect(0, 0, PW, PH);
         g.fillStyle = "#1d2330"; g.font = "600 44px 'Segoe UI', sans-serif"; g.textBaseline = "alphabetic";
-        g.fillText("Заказ " + report.name + " · схема сборки · " + w.title, M, M + 34);
+        g.fillText(T("Заказ ") + report.name + T(" · схема сборки · ") + w.title, M, M + 34);
         g.fillStyle = "#6b7380"; g.font = "28px 'Segoe UI', sans-serif";
-        g.fillText("Лист " + (k + 1) + " из " + SCH.wins.length + " · " + report.checked_at, M, M + 78);
+        g.fillText(T("Лист ") + (k + 1) + T(" из ") + SCH.wins.length + " · " + report.checked_at, M, M + 78);
         const vx = M, vy = M + 110, vw = PW - 2 * M - side - 30, vh = PH - vy - M - 60;
         g.strokeStyle = "#d5dae2"; g.lineWidth = 2; g.strokeRect(vx - 1, vy - 1, vw + 2, vh + 2);
         renderWin(w, g, vw, vh, { ss: 1.5, font: 30, x: vx, y: vy });
         // the parts in this window, and the materials
         let ty = vy + 10;
         const tx = PW - M - side;
-        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText("Детали", tx, ty + 24); ty += 56;
+        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Детали"), tx, ty + 24); ty += 56;
         g.font = "26px 'Segoe UI', sans-serif";
         nrsOf(w).forEach(([nr, n]) => {
           if (ty > vy + vh - 220) return;
@@ -1361,16 +1783,16 @@ const V = (() => {
           g.fillText(name, tx + 120, ty); ty += 38;
         });
         ty = vy + vh - 170;
-        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText("Материалы", tx, ty); ty += 44;
+        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Материалы"), tx, ty); ty += 44;
         const used = [...new Set(w.items.map((b) => b.layer))].sort();
         used.forEach((n) => { g.fillStyle = mats.get(n) || "#ccc"; g.fillRect(tx, ty - 22, 28, 28); g.strokeStyle = "#555"; g.lineWidth = 1.5;
-          g.strokeRect(tx, ty - 22, 28, 28); g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(n || "без слоя", tx + 42, ty); ty += 40; });
+          g.strokeRect(tx, ty - 22, 28, 28); g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(n || T("без слоя"), tx + 42, ty); ty += 40; });
         const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
         pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), w: PW, h: PH });
       }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(pdfOf(pages));
-      a.download = report.name + " - схема сборки.pdf";
+      a.download = report.name + T(" - схема сборки.pdf");
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     } finally { btn.disabled = false; btn.textContent = "PDF"; }
@@ -1399,12 +1821,21 @@ const V = (() => {
     put("trailer\n<< /Size " + (n + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
     return new Blob(parts, { type: "application/pdf" });
   }
-  $("schPdf").onclick = () => schemePdf().catch((e) => showFatal("PDF не сохранён: " + e.message));
+  $("schPdf").onclick = () => schemePdf().catch((e) => showFatal(T("PDF не сохранён: ") + e.message));
 
-  return { load, select: (l) => { revealLayers(l); select(l); }, selectPart, markList, ready: () => bodies.length > 0,
+  // the language changed: the layer chips and the scheme windows carry text
+  function relang() { if (bodies.length) renderLayers(); if (SCH.on) schemeBuild(); }
+  return { load, relang, select: (l) => { revealLayers(l); select(l); }, selectPart, markList, ready: () => bodies.length > 0,
            nrOf: (i) => (info.get(i) || {}).nr || null };
 })();
 
+collectStatic(); applyStatic();
+document.querySelectorAll("#lang button").forEach((b) => b.onclick = () => {
+  LANG = b.dataset.lang; try { localStorage.setItem("lang", LANG); } catch (e) {}
+  applyStatic();
+  if (report) render(true);
+  if (lastRhino) setRhino(lastRhino[0], lastRhino[1]);
+});
 $("browse").onclick = browse;
 $("run").onclick = () => run();
 $("again").onclick = () => run();

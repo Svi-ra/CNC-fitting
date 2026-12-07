@@ -9,6 +9,30 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.29.0] — 2026-12-07
+
+### Added
+
+- **The order-check page in Romanian and English.** A RU / RO / EN switch
+  top right, remembered in the browser; a Romanian browser opens in
+  Romanian. Buttons, labels, the verdict, the check names, the assembly
+  scheme and its PDF follow it. The findings' own text still comes from
+  the Python checks in Russian.
+- **[Docs/check-order-ui.md](Docs/check-order-ui.md): how to use the page**
+  — install, start, the order folder, the verdict and findings, the 3D
+  view, the assembly scheme and PDF, languages, troubleshooting.
+
+### Changed
+
+- **The assembly scheme is drawn with an orthographic camera**, as an
+  assembly drawing is: parallel edges stay parallel and a part is the same
+  size wherever it lies. The frame is the smallest that holds every part,
+  centred on what is drawn.
+- **Drawer windows open seen from behind and above**, so the façade no
+  longer hides the drawer box; the explode keeps the assembly order (a
+  part standing on another goes up, never the other one down through it)
+  and gives panels lying flat on each other a wider gap.
+
 ## [0.28.0] — 2026-12-07
 
 ### Added
