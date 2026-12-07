@@ -136,8 +136,8 @@ has its holes at the other end and is a different program. Set
 MERGE_IDENTICAL = False to convert every solid separately.
 
 A piece the same size as an earlier one that still gets a program of its own
-gets an INFO line saying what kept them apart -- the material, the grain, or
-the first vertex or face that differs, with both values.
+gets an INFO line saying what kept them apart -- the name, the material,
+the grain, or the first vertex or face that differs, with both values.
 
 Folding copies in does not eat any numbers: the programs are numbered by
 program, 1, 2, 3 ... -- 1MM, 2MM, 3MM ... with a model suffix, see File
@@ -165,9 +165,10 @@ length is read as far as it goes -- the parts past its end fall back on
 those defaults -- and INFO says so. A missing or crooked plane is taken
 along the grain too, with a WARNING for that part.
 
-Both take part in the identical-panel test above: two solids of the same
-shape cut from different material, or with the grain the other way, are
-different pieces and each gets a program.
+Both take part in the identical-panel test above, and so does the name on
+PNAME: two solids of the same shape cut from different material, with the
+grain the other way, or named differently, are different pieces and each
+gets a program.
 
 Edge banding
 ------------
@@ -253,13 +254,11 @@ the other way round for a piece laid across the grain. An edge with no
 banding, or no material, is left empty.
 
 Denumire is the panel's name, from PNAME: a plain list, one item per part,
-like PLN and MAT, carried through as given. It is not part of the
-identical-panel test -- a left and a right side of the same shape still
-share one program -- so a program whose copies carry different names gets
-a line per name, each with the quantity of the solids that bore it, all
-under the program's one ID. Cantitate is then that name's share, and the
-lines of one ID add up to the total the file name carries; with one name,
-or none, there is one line and Cantitate is that total.
+like PLN and MAT, carried through as given. It takes part in the
+identical-panel test: a left and a right side of the same shape are
+different panels and each gets a program of its own, so a program has one
+name, or none, one cut list line, and Cantitate is the total the file name
+carries.
 
 The piece map
 -------------
@@ -2887,11 +2886,10 @@ def table_row(material, ident, lx, ly, along_grain, qty, name="",
 def name_rows(members):
     """[(name, qty), ...] for the solids folded into one program.
 
-    The copies of one program may be different panels that happen to share a
-    shape -- a left and a right side, say -- so each name keeps a cut list
-    line of its own, with the quantity of the solids that carried it, in the
-    order the names first came in. Solids with the same name, or none, are
-    added up on one line; the lines together come to the program's total.
+    The name is part of the identical-panel test, so the copies of one
+    program all carry the same name, or none, and this gives one line with
+    the program's total. It still adds up per name, so a line per name would
+    come out should copies with different names ever be folded together.
     """
     rows = {}
     for entry in members:
@@ -3271,12 +3269,13 @@ for i, entry in enumerate(entries):
     if sig is not None:
         for g, other in enumerate(shapes):
             first = entries[groups[g][0]]
-            # Material, grain and banding are part of what makes two pieces
-            # the same: the very same shape cut from another board, turned
-            # across the grain or banded on other edges, or with another
-            # banding material, is a piece of its own however well the
-            # solids match.
+            # Name, material, grain and banding are part of what makes two
+            # pieces the same: the very same shape under another name (a
+            # left and a right side), cut from another board, turned across
+            # the grain or banded on other edges, or with another banding
+            # material, is a piece of its own however well the solids match.
             if (other is not None and other[0] == sig[0]
+                    and first[9] == entry[9]
                     and first[4] == entry[4] and first[5] == entry[5]
                     and same_bands(first[7], entry[7])
                     and same_band_mats(first[10], entry[10])
@@ -3296,7 +3295,10 @@ for i, entry in enumerate(entries):
                 continue
             first = entries[groups[g][0]]
             why = shape_mismatch(other, sig)
-            if why is None and first[4] != entry[4]:
+            if why is None and first[9] != entry[9]:
+                why = ("it is named %s here and %s there"
+                       % (entry[9] or "nothing", first[9] or "nothing"))
+            elif why is None and first[4] != entry[4]:
                 why = ("it is cut from %s here and %s there"
                        % (entry[4] or "no material given",
                           first[4] or "no material given"))
@@ -3311,7 +3313,8 @@ for i, entry in enumerate(entries):
                 why = ("it is banded %s here and %s there"
                        % (band_mats_text(entry[10]),
                           band_mats_text(first[10])))
-            elif (first[4] != entry[4] or first[5] != entry[5]
+            elif (first[9] != entry[9]
+                  or first[4] != entry[4] or first[5] != entry[5]
                   or not same_bands(first[7], entry[7])
                   or not same_band_mats(first[10], entry[10])):
                 continue            # another shape and another piece anyway

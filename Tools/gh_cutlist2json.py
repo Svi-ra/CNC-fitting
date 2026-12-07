@@ -90,9 +90,8 @@ line uses gets no block, and INFO says so. Categories are matched exactly,
 case and all, apart from spaces at either end.
 
 Within a block the lines keep the cut list's order, which is the order of the
-program IDs. A program whose copies carry different names comes in as
-several lines under one ID; each stays a row of its own, with its own name
-and its own share of the quantity.
+program IDs. Should several lines come in under one ID, each stays a row of
+its own, with its own name and its own quantity.
 
 Nr. is the program ID, so a row leads straight to its .mpr: 7 is
 7_Z_x1_480x232.mpr, and 7MM, with gh_brep2mpr's model suffix, is

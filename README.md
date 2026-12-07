@@ -85,9 +85,11 @@ in beside the geometry and the grain is read off each panel's own plane — pane
 from different board, or laid across the grain, stay separate pieces — and the
 component also returns the cut list,
 `Material;ID;Lungime;Latime;Cantitate;Denumire;L-1;L-2;W-1;W-2`. Each panel's
-name comes in the same way and is kept through the folding: copies of one
-shape that carry different names share a program but keep a cut list line
-each. Programs are numbered from 1, and the cut list's `ID` is the number on
+name comes in the same way and counts in the folding too: a left and a
+right side of one shape are two panels, each with a program and a cut list
+line of its own. A third component, `Tools/gh_panels2table.py`, adds the
+panels with nothing to drill to the same cut list, numbered on from the last
+program. Programs are numbered from 1, and the cut list's `ID` is the number on
 the file name. Given the model's file name on `FILE`
 (`2471-MM-fitting.3dm`), the numbers carry its model suffix — `1MM`, in the
 file name and the cut list alike: `1MM_back_x1_480x232.mpr`. A map output

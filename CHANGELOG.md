@@ -9,6 +9,27 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.27.0] — 2026-12-07
+
+### Added
+
+- **`gh_panels2table.py`: cut list lines for the panels with no fitting.**
+  Wired as `gh_brep2mpr.py` is, it gives the panels that go from the saw
+  straight to the edge bander lines in the same cut list format, numbered on
+  from the last ID `gh_brep2mpr.py` gave out (`LAST` in, `NEXT` out). No MPR
+  is written; only each part's bounding box, plane, material, name and
+  banding are read. Identical pieces share an ID, the banding compared
+  either way round.
+
+### Changed
+
+- **`gh_brep2mpr.py`: the panel name is part of the identical-panel test.**
+  Two solids of the same shape named differently on `PNAME` — a left and a
+  right side — are different panels: each gets its own program, files and
+  `ID`, no longer one program with a cut list line per name. A piece of the
+  same size kept apart only by its name says so in `INFO`. This can add
+  programs and move the IDs of the pieces after them.
+
 ## [0.26.0] — 2026-11-27
 
 ### Fixed

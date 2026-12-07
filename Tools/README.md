@@ -561,11 +561,11 @@ over its vertices rather than a full conversion.
 
 Two solids count as the same shape when their vertices, and the radius and
 axis of every cylindrical face, measure the same from the corner of their own
-bounding boxes, within `DUP_TOL`, **and** they carry the same material, the
-same grain direction and the same banding, materials included — the very
-same shape cut from another board, laid across the grain, banded on other
-edges or banded with another material, is a piece of its own however well the
-solids match. Banding is compared on the sides of
+bounding boxes, within `DUP_TOL`, **and** they carry the same name, the same
+material, the same grain direction and the same banding, materials included —
+the very same shape under another name (a left and a right side), cut from
+another board, laid across the grain, banded on other edges or banded with
+another material, is a piece of its own however well the solids match. Banding is compared on the sides of
 the solid as it lies, not on the pattern text, so two copies whose `1010`
 patterns are read against planes turned 180° apart band the same two sides
 and fold together. Position is therefore irrelevant — copies laid out across
@@ -601,11 +601,13 @@ where it sat in the input instead.
 
 A piece that is the same size as an earlier one and still gets a program of
 its own looks like a copy that failed to fold in, so `INFO` says what kept
-the two apart: the material, the grain, the banding, a different count of
-vertices or faces, or the one measurement that is out, with both values:
+the two apart: the name, the material, the grain, the banding, a different
+count of vertices or faces, or the one measurement that is out, with both
+values:
 
 ```
 2   same size as 1 but not folded into it: the flat face 7 has its box min Z at 6.725 here, 6.705 there - 0.02 mm apart (DUP_TOL is 0.01 mm)
+2   same size as 1 but not folded into it: it is named Side right here and Side left there (DUP_TOL is 0.01 mm)
 2   same size as 1 but not folded into it: it is cut from oak here and base there (DUP_TOL is 0.01 mm)
 3   same size as 1 but not folded into it: it is banded on the -X side here and on the -X and +X sides there (DUP_TOL is 0.01 mm)
 4   same size as 1 but not folded into it: it is banded with ABS 22/1 on -Y here and with ABS 36/1 on -Y there (DUP_TOL is 0.01 mm)
@@ -659,7 +661,7 @@ a header line and then one line per piece.
 Material;ID;Lungime;Latime;Cantitate;Denumire;L-1;L-2;W-1;W-2
 base;1;480;232;1;Bottom;ABS 22/1;;;
 base;2;560;300;1;Side left;ABS 22/1;;ABS 22/0.5;ABS 22/0.5
-base;2;560;300;1;Side right;ABS 22/1;;ABS 22/0.5;ABS 22/0.5
+base;3;560;300;1;Side right;ABS 22/1;;ABS 22/0.5;ABS 22/0.5
 ```
 
 `ID` is which program the line is for — the very ID the file name starts
@@ -673,16 +675,12 @@ so nothing drops out of the list.
 
 `Denumire` is the panel's name, from `PNAME` — a plain list, one name per
 part, like `PLN` and `MAT`, carried through as given. A `;` or a line break
-in a name becomes a space, so it cannot split the line. The name is **not**
-part of the identical-panel test: a left and a right side of the same shape
-still share one program. So a program whose copies carry different names gets
-**a line per name**, each with the quantity of the solids that bore that
-name, all under the program's one `ID` — `Side left` and `Side right` above.
-`Cantitate` is then that name's share, and the lines of one `ID` add up to
-the total the file name carries. Solids with the same name, or none, share a
-line; with one name, or `PNAME` unwired, there is one line per program and
-`Cantitate` is the whole total. `INFO` lists the names of a program, and each
-folded-in copy's line names it too.
+in a name becomes a space, so it cannot split the line. The name **is** part
+of the identical-panel test: a left and a right side of the same shape are
+different panels, so each gets a program, a set of files and an `ID` of its
+own — `Side left` and `Side right` above. A program therefore carries one
+name, or none, and has one line, whose `Cantitate` is the total the file name
+carries. `INFO` names the panel in the program's report.
 
 The grain changes the cut list and the file name only, never the program:
 the machine has no notion of grain, so the sizes swap on the sheet and in the
@@ -1136,8 +1134,8 @@ row 5…   1   | 490         | 100        | 4     | ABS 22/1 | ABS 22/1 | 1 | �
   `ID` gets an empty `Nr.`.
 * `Lungime`, `Latime` and `cant.` are the cut list's `Lungime`, `Latime` and
   `Cantitate` unchanged; `COMENTARII` is `Denumire`, the panel name. The
-  program `ID` is kept in the data, so a row can be traced to its `.mpr`. A
-  program whose copies carry different names stays a row per name.
+  program `ID` is kept in the data, so a row can be traced to its `.mpr`.
+  Lines that share an `ID` still stay a row each.
 * The material name is printed exactly as it came in on `MATERIAL`. A
   category the cut list uses but `CAT` does not name still gets its block,
   titled with the category itself, and `INFO` warns — that title is a stand-in,
@@ -1287,6 +1285,50 @@ such, with the fix.
 It carries its own JSON reader, so there is nothing to install, but it needs
 Windows Excel: the file is read with `ADODB.Stream` and the JSON kept in
 `Scripting.Dictionary`, neither of which a Mac has.
+
+## Panels with no fitting
+
+Some panels are not drilled at all — they go from the saw straight to the
+edge bander — but they still belong in the cut list. `gh_panels2table.py` is
+a Rhino 8 Script component (Python 3) that takes them in exactly as
+`gh_brep2mpr.py` takes the drilled ones and gives out cut list lines in the
+same format, numbered on from where `gh_brep2mpr.py` stopped. No MPR is
+written and the geometry is not looked into: only each part's bounding box,
+plane, material, name and banding are read.
+
+`B`, `ID`, `QTY`, `MAT`, `PNAME`, `BAND`, `PLN`, `BANDTYPE`, `BAND_MAP` and
+`FILE` mean what they mean on `gh_brep2mpr.py` — wire both components the
+same way. Two inputs are its own:
+
+| | Name | Type | Access | |
+| --- | --- | --- | --- | --- |
+| input | `LAST` | str | Item | the last ID `gh_brep2mpr.py` gave out — `12` or `12MM`; the numbering goes on from the next |
+| input | `HEADER` | bool | Item | put the header line first; off by default |
+| output | `TABLE` | — | | cut list lines, one per piece |
+| output | `INFO` | — | | one report per piece |
+| output | `MAP` | — | | which input pieces each ID covers, one branch per ID |
+| output | `NEXT` | — | | the last ID given out here, to chain another component |
+
+```
+Material;ID;Lungime;Latime;Cantitate;Denumire;L-1;L-2;W-1;W-2
+base;13MM;764;450;2;Shelf;ABS 22/1;;;
+```
+
+With `LAST` = `12MM` the first piece is `13MM`, and the numbers run on with
+no gaps. `LAST` unwired starts at `FIRST_ID` with a `WARNING`, since the IDs
+would then clash with `gh_brep2mpr.py`'s; the suffix always comes from
+`FILE`, and a different one on `LAST` gets a `WARNING`. Merge the two
+`TABLE`s — `gh_brep2mpr.py`'s first, header included — and the list reads as
+one.
+
+With nothing to drill, two panels are the same piece when their cut list
+lines would be: the same name, the same material, the same `Lungime`,
+`Latime` and thickness (within `DUP_TOL`), and the same banding, materials
+included. Where the holes are is no longer in it, so a piece turned end for
+end or over is the same piece: `L-1`/`L-2` and `W-1`/`W-2` are each compared
+as a pair, either way round. Their quantities add up under one `ID`;
+`MERGE_IDENTICAL = False` gives every solid an `ID`. A shaped outline is not
+looked at — the line carries the bounding box, as for any panel.
 
 ## Cut outlines
 
