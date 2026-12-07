@@ -1041,10 +1041,6 @@ const V = (() => {
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
   // ---- matrices (column-major)
-  function persp(f, a, n, fa) {
-    const t = 1 / Math.tan(f / 2);
-    return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0];
-  }
   function ortho(hw, hh, n, fa) {
     return [1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (fa - n), 0, 0, 0, -(fa + n) / (fa - n), 1];
   }
@@ -1163,11 +1159,19 @@ const V = (() => {
     const d = window.devicePixelRatio || 1, w = Math.max(1, Math.round(cv.clientWidth * d)), h = Math.max(1, Math.round(cv.clientHeight * d));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   }
+  // orthographic only: cam.dist is not how far the eye is but how much is
+  // seen -- the frame is 2 * cam.dist * tan(fov / 2) high, as a perspective
+  // camera that far away would see at the target. The eye itself stands
+  // outside everything, so nothing is clipped however far one zooms in.
   function matrices() {
     const r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 || 1;
-    const n = Math.max(cam.dist - r * 1.5, cam.dist * 0.01), f = cam.dist + r * 1.5;
-    const view = lookAt(eye(), cam.t, [0, 1, 0]);
-    return { view, mvp: mul(persp(cam.fov, cv.width / cv.height, n, f), view) };
+    const c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+    const reach = r + Math.hypot(cam.t[0] - c[0], cam.t[1] - c[1], cam.t[2] - c[2]);
+    const D = reach * 2 + 1, cp = Math.cos(cam.pitch);
+    const e = [cam.t[0] + D * cp * Math.sin(cam.yaw), cam.t[1] + D * Math.sin(cam.pitch), cam.t[2] + D * cp * Math.cos(cam.yaw)];
+    const view = lookAt(e, cam.t, [0, 1, 0]);
+    const hh = cam.dist * Math.tan(cam.fov / 2), hw = hh * cv.width / cv.height;
+    return { view, mvp: mul(ortho(hw, hh, D - reach * 1.05, D + reach * 1.05), view) };
   }
   function bindAttrs(lit, band) {
     gl.bindBuffer(gl.ARRAY_BUFFER, band ? bandBuf : lit ? triBuf : edgeBuf);
@@ -1274,8 +1278,9 @@ const V = (() => {
     if (view) { cam.yaw = VIEWS[view][0]; cam.pitch = VIEWS[view][1]; }
     cam.t = [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (l[2] + h[2]) / 2];
     const r = Math.hypot(h[0] - l[0], h[1] - l[1], h[2] - l[2]) / 2 || 1;
-    const a = cv.clientWidth / Math.max(1, cv.clientHeight), half = Math.min(cam.fov / 2, Math.atan(Math.tan(cam.fov / 2) * a));
-    cam.dist = r / Math.sin(half) * 1.12;
+    // the frame's half height that holds the box's sphere, the narrower side counting
+    const a = cv.clientWidth / Math.max(1, cv.clientHeight);
+    cam.dist = r * 1.06 / Math.min(1, a) / Math.tan(cam.fov / 2);
     draw();
   }
 

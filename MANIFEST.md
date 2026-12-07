@@ -38,8 +38,8 @@ CNC-fitting/
 | File | Lines | What it is |
 | --- | --- | --- |
 | `Docs/homag-mpr4x-format-us_compress.md` | 5020 | HOMAG **MPR 4.x file format** spec (9-080-42-7190-D00). Data head, variable table, coordinate systems, contour elements, and every processing macro with its ID number and parameters. This is the authority for everything `dxf2mpr.py` writes. |
-| `Docs/order-check-pipeline.md` | 334 | The order check (in Russian): what an order folder holds, the rules within and between the cut list, the programs and the model, what they found on order 1863-A, and the browser page with its 3D view and assembly scheme. |
-| `Docs/check-order-ui.md` | 171 | How to use the order check in the browser (in Russian): install, start, the order folder, the verdict and findings, the 3D view, the assembly scheme and its PDF, the RU / RO / EN switch, troubleshooting. |
+| `Docs/order-check-pipeline.md` | 337 | The order check (in Russian): what an order folder holds, the rules within and between the cut list, the programs and the model, what they found on order 1863-A, and the browser page with its 3D view and assembly scheme. |
+| `Docs/check-order-ui.md` | 176 | How to use the order check in the browser (in Russian): install, start, the order folder, the verdict and findings, the 3D view, the assembly scheme and its PDF, the RU / RO / EN switch, troubleshooting. |
 | `Docs/Bpp50BasicENU.md` | 2454 | WEEKE **woodWOP DXF-Import Basic 4.7.4** manual (9-882-47-4264 ENU11). Requirements on the CAD system and the drawing, and §3.3 the drawing-layer conventions (`Werkstk_<t>`, `V_Bohr…`, `H_Bohr…`, `V_Fraes…`). |
 
 Key sections used by the tooling:

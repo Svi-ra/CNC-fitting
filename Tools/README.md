@@ -1425,7 +1425,8 @@ JSON). A DWG needs LibreDWG's `dwgread`; anything else, a running Rhino 8
 a body is drawn as its box.
 
 `check_order_ui.py` — or the desktop shortcut `make_desktop_shortcut.ps1`
-makes — shows the same in the browser: the model in 3D above the findings,
+makes — shows the same in the browser: the model in 3D above the findings
+(an orthographic camera, as in the scheme),
 layers to hide, banded edges drawn on, and **Схема сборки**: the parts
 exploded apart without leaving their assembly order, coloured by material,
 labelled with their cut-list numbers, a window per module (`mod-1`,

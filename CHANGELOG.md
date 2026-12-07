@@ -9,6 +9,16 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.31.0] — 2026-12-07
+
+### Changed
+
+- **The order-check page's 3D viewer is orthographic only**, like its
+  assembly scheme: parallel edges stay parallel and a part is drawn the
+  same size however far it lies. The wheel scales the frame; the eye stays
+  outside the model, so zooming in never clips a part. Fit, views, pan and
+  picking work as before.
+
 ## [0.30.0] — 2026-12-07
 
 ### Added
