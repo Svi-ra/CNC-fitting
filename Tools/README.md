@@ -1415,7 +1415,7 @@ also usable alone:
 | --- | --- |
 | `check_banding.py` | the programs' banding marks against the cut list, read as `gh_brep2mpr` lays them down |
 | `check_mpr.py` | each program on its own (see [Quick start](#quick-start)) |
-| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings, banding (`Banding` / `BandType` / `Bbox` XDATA), grooves a thin panel stands in |
+| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings (Ø15 Rastex housings need no mate), banding (`Banding` / `BandType` / `Bbox` XDATA) and banding on closed edges, grooves a thin panel stands in |
 
 The model is read from the DXF by `dwg_dump.py` with this file's own ACIS
 reader — no Rhino. The XDATA the Rhino app writes on each body comes with
@@ -1431,7 +1431,11 @@ layers to hide, banded edges drawn on, and **Схема сборки**: the part
 exploded apart without leaving their assembly order, coloured by material,
 labelled with their cut-list numbers, a window per module (`mod-1`,
 `mod-2` … in the ID) and per drawer (`OpenType` = `sertar`), and a PDF of
-it, a window per page, drawn with an orthographic camera. The page switches
+it, a window per page, drawn with an orthographic camera. The scheme has a
+colour mode and a technical-drawing mode (outline, visible and hidden
+edges, after the Configurator), shows the banding, and its PDF is vector:
+the page records each window as SVG and the server prints it with headless
+Edge or Chrome. The page switches
 between Russian, Romanian and English (RU / RO / EN, top right), the
 findings included: the checks build each message in all three languages
 (`msgs.py`), and the JSON report carries `msg_tr` = `{"ro", "en"}` beside

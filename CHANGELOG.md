@@ -9,6 +9,44 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.32.0] — 2026-12-07
+
+### Added
+
+- **Banding on a closed edge is a warning.** `check_model.py` flags a
+  banded face that other bodies cover all over — touching it or sunk past
+  it — naming the bodies that close it; a face covered only in part counts
+  as open. Copies are grouped (`×N`). New code `bandclosed`.
+- **A drawing mode for the assembly scheme** (Цвет / Чертёж), after the
+  Configurator's technical drawing: the parts in their material colours on
+  white, the outline thick, visible edges thin, hidden edges dashed in
+  their part's colour, greyed. Remembered in the browser.
+- **Banding in the assembly scheme**, on screen and in the PDF, in both
+  modes, with a legend row; "one of two" is paler and outlined.
+
+### Changed
+
+- **The scheme PDF is vector.** The same code that draws a window on screen
+  records it as SVG — hidden lines and faces worked out on the CPU, whole
+  CAD faces filled, parts ordered by separating planes — and the server
+  prints the pages to PDF with headless Edge (or Chrome). Text stays text.
+  Needs Edge or Chrome on the computer.
+- **A Ø15 bore needs no mating bore**: it is a Rastex housing, whose bolt
+  goes into the other part's edge (`NO_MATE` in `check_model.py`). A
+  misaligned mating bore is still an error for any diameter.
+- **The order-check page's layout**: the findings in a left column (its
+  width dragged, remembered), the 3D view at full height in the middle, the
+  verdict, the counts by level (clicking one filters the list) and the
+  source cards in a right column; the page fills the window's width. The
+  cut-list card counts pieces, copies included; a part's tag carries `×N`.
+  A finding's label is bold, its message italic and muted; the file button
+  is gone from findings.
+- **The scheme windows do not zoom**: each view stays fitted to its window,
+  and the wheel scrolls the page of windows.
+- **A server left running from older code is replaced.** `/api/hello` now
+  reports a version (the newest mtime of `Tools/*.py`); a start that finds
+  another version asks it to quit through `/api/quit` and takes the port.
+
 ## [0.31.0] — 2026-12-07
 
 ### Changed

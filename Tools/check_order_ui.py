@@ -53,6 +53,11 @@ IDLE = 120          # s without a page before the server stops
 FIRST = 300         # s to wait for the first page
 RECENT = 8
 
+# the code this server runs: the newest of the tools' .py files. A start
+# that finds a server of another version running replaces it, so a server
+# left running across an update never serves the new page with old code.
+VERSION = str(int(max(os.path.getmtime(os.path.join(HERE, f)) for f in os.listdir(HERE) if f.endswith(".py"))))
+
 _last_ping = [time.time()]
 _seen_page = [False]
 _busy = [0]
@@ -108,6 +113,40 @@ def pick_folder(start):
         os.remove(out)
 
 
+BROWSERS = [os.path.join(os.environ.get(v, ""), *rest) for v, *rest in (
+    ("ProgramFiles(x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
+    ("ProgramFiles", "Microsoft", "Edge", "Application", "msedge.exe"),
+    ("ProgramFiles", "Google", "Chrome", "Application", "chrome.exe"),
+    ("ProgramFiles(x86)", "Google", "Chrome", "Application", "chrome.exe"),
+    ("LOCALAPPDATA", "Google", "Chrome", "Application", "chrome.exe"))]
+
+
+def print_pdf(html, timeout=120):
+    """An HTML page -> PDF bytes, printed by headless Edge (or Chrome). Its
+    SVG stays vector and its text stays text, fonts embedded."""
+    exe = next((b for b in BROWSERS if os.path.isfile(b)), None)
+    if not exe:
+        raise RuntimeError("нет Edge или Chrome, чтобы напечатать PDF")
+    d = tempfile.mkdtemp(prefix="check_order_pdf_")
+    src, dst = os.path.join(d, "scheme.html"), os.path.join(d, "scheme.pdf")
+    try:
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(html)
+        subprocess.run([exe, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                        "--user-data-dir=" + os.path.join(d, "profile"), "--no-pdf-header-footer",
+                        "--print-to-pdf-no-header", "--print-to-pdf=" + dst,
+                        "file:///" + src.replace("\\", "/")],
+                       timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if not os.path.isfile(dst) or os.path.getsize(dst) == 0:
+            raise RuntimeError("браузер не напечатал PDF")
+        with open(dst, "rb") as fh:
+            return fh.read()
+    finally:
+        import shutil
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def reveal(path):
     path = os.path.normpath(path)
     if os.path.isdir(path):
@@ -144,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(PAGE, "rb") as fh:
                 return self._send(200, fh.read(), "text/html; charset=utf-8")
         if self.path == "/api/hello":
-            return self._send(200, {"app": "check_order_ui"})
+            return self._send(200, {"app": "check_order_ui", "version": VERSION})
         m = re.fullmatch(r"/model/([0-9a-f]{40}\.glb)", self.path.split("?")[0])
         if m:
             p = os.path.join(CM.APPDATA, "cache", m.group(1))
@@ -190,6 +229,8 @@ class Handler(BaseHTTPRequestHandler):
                 rep["rhino"] = CM.rhino_status()
                 rep["reader"] = CM.reader_status()
                 return self._send(200, rep)
+            if self.path == "/api/pdf":
+                return self._send(200, print_pdf(body.get("html") or ""), "application/pdf")
             if self.path == "/api/open":
                 reveal(body.get("path") or "")
                 return self._send(200, {"ok": True})
@@ -206,11 +247,30 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def already_running(port):
+    """None: nothing of ours on the port; else the running server's version
+    ("" for a server from before versions)."""
     try:
         with urllib.request.urlopen("http://127.0.0.1:%d/api/hello" % port, timeout=1) as r:
-            return json.loads(r.read()).get("app") == "check_order_ui"
+            j = json.loads(r.read())
+            return (j.get("version") or "") if j.get("app") == "check_order_ui" else None
     except Exception:
-        return False
+        return None
+
+
+def stop_running(port, wait=10.0):
+    """Ask the running server to stop; True once the port is free."""
+    try:
+        req = urllib.request.Request("http://127.0.0.1:%d/api/quit" % port, data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json", "X-Check-Order": "1"})
+        urllib.request.urlopen(req, timeout=3).read()
+    except Exception:
+        pass
+    end = time.time() + wait
+    while time.time() < end:
+        if already_running(port) is None:
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def watchdog(server):
@@ -232,10 +292,13 @@ def main(argv=None):
     ap.add_argument("--stay", action="store_true", help="do not stop when the page is closed")
     a = ap.parse_args(argv)
     url = "http://127.0.0.1:%d/" % a.port
-    if already_running(a.port):
-        if not a.no_browser:
-            webbrowser.open(url)
-        return 0
+    running = already_running(a.port)
+    if running is not None:
+        if running == VERSION or not stop_running(a.port):
+            if not a.no_browser:
+                webbrowser.open(url)
+            return 0
+        # an older server was running: it has stopped, this one takes the port
     server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     if not a.stay:
         threading.Thread(target=watchdog, args=(server,), daemon=True).start()

@@ -24,6 +24,9 @@ Checks (messages in Russian, for the shop):
     * every object is a closed solid; it carries an ID
     * every body of one material has the same thickness
     * banding on a panel thinner than 6 mm
+    * banding only on open edges: a banded face that other bodies cover
+      all over (touching it or sunk past it) is a warning; covered in part
+      it is open
     * bounding boxes that overlap; a thin panel sunk <= 10 mm into another by
       its full thickness stands in a groove: the other body has to be empty
       there (points tested against its mesh), and its program has to saw
@@ -31,7 +34,8 @@ Checks (messages in Russian, for the shop):
       its bores, from the face it works, deep enough. Nothing is said when
       both hold
     * a bore that opens onto another part has a coaxial bore there (pairs of
-      fittings); marks under 1.5 mm deep are left out
+      fittings); marks under 1.5 mm deep are left out, and so are Ø15
+      Rastex housings, whose bolt goes into the other part's edge
   model <-> cut list
     * every cut-list line has its bodies, by material (= layer), name (= ID
       without "-N") and size; their count is cant.; no body is left over
@@ -95,6 +99,7 @@ GROOVE = 10.0       # mm: a thin panel sunk this deep is taken as grooved in
 MARK_DEPTH = 1.5    # mm: shallower bores are marks, not fittings
 COAX = 0.1          # mm: axes closer than this are one bore
 NEAR = 3.0          # mm: closer than this but not coaxial -> misaligned
+NO_MATE = (15.0,)   # mm: bore diameters that need no mating bore (Ø15: the Rastex connector housing)
 
 # ---------------------------------------------------------------------------
 # Rhino
@@ -713,6 +718,95 @@ def face_quad(p, face):
     return out
 
 
+# Banding goes only on open edges. An edge is closed when other bodies cover
+# its whole face: each of them touches the face (within CLOSE_TOL) or sinks
+# past it, and reaches at least CLOSE_MIN beyond it. A face covered only in
+# part is open. Bodies are taken as their bounding boxes.
+
+CLOSE_TOL = 0.6     # mm: a gap this small still closes the face
+CLOSE_MIN = 1.0     # mm: the closing body reaches at least this far past the face
+
+
+def face_cover(p, face, parts):
+    """The bodies that close this face of p, or [] when any of it is open."""
+    a, s = face
+    lo, hi = p["bb"][:3], p["bb"][3:]
+    c = hi[a] if s > 0 else lo[a]
+    u, v = [k for k in range(3) if k != a]
+    rect = (lo[u] + CLOSE_TOL, lo[v] + CLOSE_TOL, hi[u] - CLOSE_TOL, hi[v] - CLOSE_TOL)
+    if rect[0] >= rect[2] or rect[1] >= rect[3]:
+        return []
+    covers = []
+    for q in parts:
+        if q is p:
+            continue
+        qlo, qhi = q["bb"][:3], q["bb"][3:]
+        if s > 0 and not (qlo[a] <= c + CLOSE_TOL and qhi[a] >= c + CLOSE_MIN):
+            continue
+        if s < 0 and not (qhi[a] >= c - CLOSE_TOL and qlo[a] <= c - CLOSE_MIN):
+            continue
+        r = (max(rect[0], qlo[u] - CLOSE_TOL), max(rect[1], qlo[v] - CLOSE_TOL),
+             min(rect[2], qhi[u] + CLOSE_TOL), min(rect[3], qhi[v] + CLOSE_TOL))
+        if r[0] < r[2] and r[1] < r[3]:
+            covers.append((q, r))
+    if not covers:
+        return []
+    xs = sorted({rect[0], rect[2]} | {r[0] for _, r in covers} | {r[2] for _, r in covers})
+    ys = sorted({rect[1], rect[3]} | {r[1] for _, r in covers} | {r[3] for _, r in covers})
+    for x0, x1 in zip(xs, xs[1:]):
+        for y0, y1 in zip(ys, ys[1:]):
+            mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+            if not any(r[0] <= mx <= r[2] and r[1] <= my <= r[3] for _, r in covers):
+                return []
+    return [q for q, _ in covers]
+
+
+def check_closed_bands(parts, assigned, lines, programs):
+    """Banding on a face that other bodies close all over -> warning. Of a
+    pair the program could not settle ("one of two"), only when both are closed."""
+    nr_of = {p["i"]: nr for nr, ps in assigned.items() for p in ps}
+    line_of = {l["nr"]: l for l in lines}
+    groups = collections.OrderedDict()
+    for p in parts:
+        nr = nr_of.get(p["i"])
+        try:
+            faces = band_faces(p, line_of.get(nr), programs.get(nr, []) if nr else [])
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+        sure = [f for f, ok in faces if ok]
+        unsure = [f for f, ok in faces if not ok]
+        closed = {}
+        for f in sure:
+            by = face_cover(p, f, parts)
+            if by:
+                closed[f] = by
+        for axis in {f[0] for f in unsure}:
+            pair = [f for f in unsure if f[0] == axis]
+            got = {f: face_cover(p, f, parts) for f in pair}
+            if len(pair) == 2 and all(got.values()):
+                closed.update(got)
+        if not closed:
+            continue
+        key = (nr or p["id"], tuple(sorted(closed)))
+        g = groups.setdefault(key, {"p": p, "nr": nr, "faces": sorted(closed), "bodies": [],
+                                    "by": collections.OrderedDict()})
+        g["bodies"].append(p["i"])
+        for f in g["faces"]:
+            for q in closed[f]:
+                g["by"].setdefault(str(label(q)), label(q))
+    out = []
+    for g in groups.values():
+        faces = join(", ", [FACE_RU[f] for f in g["faces"]])
+        out.append(finding("warning", "bandclosed", M(
+            "кромка %s на закрытом ребре (%s) — ребро целиком прилегает к %s; кромка нужна только на открытых рёбрах",
+            "cant la %s pe o muchie închisă (%s) — muchia se lipește în întregime de %s; cantul trebuie doar pe muchiile deschise",
+            "banding on %s on a closed edge (%s) — the whole edge lies against %s; banding belongs on open edges only",
+            cat(label(g["p"]), same(" ×%d" % len(g["bodies"])) if len(g["bodies"]) > 1 else same("")),
+            faces, join(", ", list(g["by"].values())[:3])),
+                           part=g["nr"], bodies=g["bodies"]))
+    return out
+
+
 def check_bands(lines, assigned, programs):
     """Model Banding / BandType against the cut list's L-1, L-2, W-1, W-2."""
     out = []
@@ -1082,6 +1176,8 @@ def check_mates(parts):
                     what = M("Ø%g глубиной %g в %s выходит на %s", "Ø%g adâncime %g în %s iese pe %s",
                              "Ø%g, %g deep, in %s opens onto %s", 2 * h["r"], round(h["L"], 2), label(a), label(b))
                     if best is None or best > NEAR:
+                        if any(abs(2 * h["r"] - d) < 0.1 for d in NO_MATE):
+                            continue        # a Rastex housing: its bolt goes into the other part's edge
                         msg, lv = cat(what, M(", а там нет ответного отверстия", ", iar acolo nu e gaura pereche",
                                               ", which has no mating bore there")), "warning"
                     elif best > COAX:
@@ -1232,7 +1328,8 @@ def collect(order, data=None, banding=None):
     for f in f2:
         f["file"] = f["file"] or model
     out += f2
-    f3 = check_bands(banding["lines"], assigned, progs) + check_grooves(grooves, assigned, progs)
+    f3 = check_bands(banding["lines"], assigned, progs) + check_grooves(grooves, assigned, progs) + \
+        check_closed_bands(parts, assigned, banding["lines"], progs)
     for f in f3:
         f["file"] = f["file"] or model
     out += f3
