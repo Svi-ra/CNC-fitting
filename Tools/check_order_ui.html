@@ -320,7 +320,8 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
 // ---- interface language: Russian (the source text), Romanian, English.
 // Every string is written in Russian and looked up here by that text, so a
 // string with no translation falls back to Russian rather than to nothing.
-// The findings themselves come from the Python checks and stay in Russian.
+// The findings come from the Python checks with their Romanian and English
+// beside the Russian (msg_tr), see TX().
 const TR = {
   ro: {
     "Проверка заказа": "Verificarea comenzii",
@@ -695,6 +696,8 @@ function T(s) {
   const t = TR[LANG][m[2]];
   return t == null ? s : m[1] + t + m[3];
 }
+// a text the checks sent in three languages: Russian, plus {ro, en} beside it
+const TX = (ru, tr) => (LANG !== "ru" && tr && tr[LANG]) || ru;
 function plural(n, one, few, many) {
   if (LANG !== "ru") {
     const f = (PL[LANG] || {})[many];
@@ -790,7 +793,7 @@ async function run(opts) {
   $("busy").classList.remove("hidden"); $("run").disabled = $("again").disabled = true;
   try {
     const r = await api("/api/run", Object.assign({ path }, opts || {}));
-    if (r.fatal) { $("result").classList.add("hidden"); showFatal(r.fatal); return; }
+    if (r.fatal) { $("result").classList.add("hidden"); showFatal(TX(r.fatal, r.fatal_tr)); return; }
     report = r; render(); setRhino(r.rhino, r.reader); refreshState();
   } catch (e) { showFatal(T("Проверка не выполнена: ") + e.message); }
   finally { $("busy").classList.add("hidden"); $("run").disabled = $("again").disabled = false; }
@@ -847,7 +850,7 @@ function renderSources(r) {
            : md.status === "absent" ? T("нет модели") : md.status === "skipped" ? T("пропущена") : T("не проверена");
   const via = { "libredwg+dxf2mpr": "LibreDWG", dxf2mpr: T("напрямую"), rhino: "Rhino" }[md.reader] || "";
   card(T("3D-модель"), mv, md.status === "ok" ? (md.file || "").split(/[\\/]/).pop() + (via ? T(" · прочитана: ") + via : "")
-       : md.reason || (md.status === "skipped" ? T("проверка модели отключена") : ""),
+       : TX(md.reason, md.reason_tr) || (md.status === "skipped" ? T("проверка модели отключена") : ""),
        md.status !== "ok", acts);
 }
 
@@ -856,7 +859,7 @@ async function openPath(p) { try { await api("/api/open", { path: p }); } catch 
 function visible() {
   const q = $("q").value.trim().toLowerCase();
   return report.findings.filter((f) => (level === "all" || f.level === level) &&
-    (!q || [f.part, f.msg, f.code_name, f.check_name, f.file_name, partName(f.part)].join(" ").toLowerCase().includes(q)));
+    (!q || [f.part, TX(f.msg, f.msg_tr), f.msg, T(f.code_name), T(f.check_name), f.code_name, f.check_name, f.file_name, partName(f.part)].join(" ").toLowerCase().includes(q)));
 }
 function partName(nr) { const p = report.parts.find((x) => x.nr === nr); return p ? p.name : ""; }
 const ICON = { error: "✕", warning: "!", info: "i" };
@@ -869,7 +872,7 @@ function findingRow(f, withPart) {
   mid.append(el("div", "lbl", T(f.code_name) + " · " + T(f.check_name)));
   const msg = el("div", "msg");
   if (withPart && f.part) msg.append(el("span", "nrref", f.part));
-  msg.append(document.createTextNode(f.msg));
+  msg.append(document.createTextNode(TX(f.msg, f.msg_tr)));
   mid.append(msg);
   row.append(ic, mid);
   if (f.file) { const b = el("button", "file", f.file_name); b.title = T("Показать в проводнике: ") + f.file; b.onclick = () => openPath(f.file); row.append(b); }
@@ -973,7 +976,7 @@ const rank = (l) => l.reduce((s, f) => s + (f.level === "error" ? 1e6 : f.level 
 function copyText() {
   const lines = [T("Заказ ") + report.name + " — " + report.order, T("Проверено ") + report.checked_at + T(": ошибок ") + report.counts.error +
     T(", предупреждений ") + report.counts.warning + T(", инфо ") + report.counts.info, ""];
-  visible().forEach((f) => lines.push("[" + T(LV[f.level]) + "] " + (f.part ? f.part + " " : "") + T(f.code_name) + ": " + f.msg + (f.file_name ? " (" + f.file_name + ")" : "")));
+  visible().forEach((f) => lines.push("[" + T(LV[f.level]) + "] " + (f.part ? f.part + " " : "") + T(f.code_name) + ": " + TX(f.msg, f.msg_tr) + (f.file_name ? " (" + f.file_name + ")" : "")));
   navigator.clipboard.writeText(lines.join("\n")).then(() => { $("copy").textContent = T("Скопировано"); setTimeout(() => $("copy").textContent = T("Копировать список"), 1500); },
     () => showFatal(T("Буфер обмена недоступен")));
 }

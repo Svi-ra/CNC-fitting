@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_banding as CB  # noqa: E402
 import check_model as CM  # noqa: E402
 import check_mpr as CMPR  # noqa: E402
+from msgs import M, translations  # noqa: E402
 
 CHECKS = {
     "banding": "Кромка: спецификация ↔ программы",
@@ -48,31 +49,44 @@ CODES = {
     "dia": "Диаметр", "groove": "Паз", "contour": "Контур",
 }
 
+# check_mpr.py speaks English: its messages, pattern -> (Russian, Romanian), code.
+# The English is check_mpr's own text.
 MPR_RU = [
-    (r"^LF line endings.*", "окончания строк LF — woodWOP откроет программу как пустую заготовку", "struct"),
-    (r"^mixed line endings: (\d+) LF but only (\d+) CRLF", r"смешанные окончания строк: \1 LF, из них CRLF только \2", "struct"),
-    (r"^does not end with '!'", "файл не заканчивается на «!»", "struct"),
-    (r"^does not start with '\[H'", "файл не начинается с «[H»", "struct"),
-    (r"^no _BSX/_BSY/_BSZ in the data head", "в заголовке нет _BSX/_BSY/_BSZ", "struct"),
-    (r"^implausible part size (.*)", r"неправдоподобный размер детали \1", "struct"),
-    (r"^WerkStck (\w+)=(\S+) but header says (\S+)", r"WerkStck: \1=\2, а в заголовке \3", "struct"),
-    (r"^(\w+): (XA|YA|XE|YE|ZA)=(\S+) outside 0\.\.(\S+)", r"\1: \2=\3 вне детали (0…\4)", "coords"),
-    (r"^(\w+): TI=(\S+) deeper than the (\S+) mm part", r"\1: глубина \2 больше толщины детали \3 мм", "depth"),
-    (r"^(\w+): TI=(\S+) is not positive", r"\1: глубина \2 не положительная", "depth"),
-    (r"^(\w+): DU=(\S+) outside (\S+)\.\.(\S+) mm", r"\1: диаметр \2 вне диапазона \3…\4 мм", "dia"),
-    (r"^BohrHoriz: unknown BM=(.*)", r"BohrHoriz: неизвестное направление BM=\1", "struct"),
-    (r"^Nuten: TI=(\S+) saws through the (\S+) mm part", r"паз глубиной \1 пропиливает деталь \2 мм насквозь", "groove"),
-    (r"^Nuten: NB=(\S+) is not a width", r"паз: ширина NB=\1 недопустима", "groove"),
-    (r"^Nuten: start and end are the same point", "паз: начало и конец в одной точке", "groove"),
-    (r"^Konturfraesen (references|starts at) missing element (.*)", r"контур ссылается на несуществующий элемент \2", "contour"),
+    (r"^LF line endings.*", "окончания строк LF — woodWOP откроет программу как пустую заготовку",
+     "terminații de rând LF — woodWOP va deschide programul ca semifabricat gol", "struct"),
+    (r"^mixed line endings: (\d+) LF but only (\d+) CRLF", r"смешанные окончания строк: \1 LF, из них CRLF только \2",
+     r"terminații de rând amestecate: \1 LF, dintre care CRLF doar \2", "struct"),
+    (r"^does not end with '!'", "файл не заканчивается на «!»", "fișierul nu se termină cu „!”", "struct"),
+    (r"^does not start with '\[H'", "файл не начинается с «[H»", "fișierul nu începe cu „[H”", "struct"),
+    (r"^no _BSX/_BSY/_BSZ in the data head", "в заголовке нет _BSX/_BSY/_BSZ", "antetul nu are _BSX/_BSY/_BSZ", "struct"),
+    (r"^implausible part size (.*)", r"неправдоподобный размер детали \1", r"dimensiune de piesă neplauzibilă \1", "struct"),
+    (r"^WerkStck (\w+)=(\S+) but header says (\S+)", r"WerkStck: \1=\2, а в заголовке \3",
+     r"WerkStck: \1=\2, iar în antet \3", "struct"),
+    (r"^(\w+): (XA|YA|XE|YE|ZA)=(\S+) outside 0\.\.(\S+)", r"\1: \2=\3 вне детали (0…\4)",
+     r"\1: \2=\3 în afara piesei (0…\4)", "coords"),
+    (r"^(\w+): TI=(\S+) deeper than the (\S+) mm part", r"\1: глубина \2 больше толщины детали \3 мм",
+     r"\1: adâncimea \2 depășește grosimea piesei de \3 mm", "depth"),
+    (r"^(\w+): TI=(\S+) is not positive", r"\1: глубина \2 не положительная", r"\1: adâncimea \2 nu e pozitivă", "depth"),
+    (r"^(\w+): DU=(\S+) outside (\S+)\.\.(\S+) mm", r"\1: диаметр \2 вне диапазона \3…\4 мм",
+     r"\1: diametrul \2 în afara intervalului \3…\4 mm", "dia"),
+    (r"^BohrHoriz: unknown BM=(.*)", r"BohrHoriz: неизвестное направление BM=\1", r"BohrHoriz: direcție necunoscută BM=\1", "struct"),
+    (r"^Nuten: TI=(\S+) saws through the (\S+) mm part", r"паз глубиной \1 пропиливает деталь \2 мм насквозь",
+     r"canalul de adâncime \1 taie piesa de \2 mm de tot", "groove"),
+    (r"^Nuten: NB=(\S+) is not a width", r"паз: ширина NB=\1 недопустима", r"canal: lățimea NB=\1 nu e validă", "groove"),
+    (r"^Nuten: start and end are the same point", "паз: начало и конец в одной точке",
+     "canal: începutul și sfârșitul sunt în același punct", "groove"),
+    (r"^Konturfraesen (references|starts at) missing element (.*)", r"контур ссылается на несуществующий элемент \2",
+     r"conturul trimite la un element inexistent \2", "contour"),
 ]
 
 
 def _mpr_ru(msg):
-    for pat, rep, code in MPR_RU:
+    """check_mpr's English message -> (message in three languages, code)."""
+    for pat, ru, ro, code in MPR_RU:
         if re.match(pat, msg):
-            return re.sub(pat, rep, msg), code
-    return msg, "struct"
+            m = M(re.sub(pat, ru, msg), re.sub(pat, ro, msg), msg)
+            return m, code
+    return M(msg, msg, msg), "struct"
 
 
 def mpr_findings(files, nr_of):
@@ -83,7 +97,7 @@ def mpr_findings(files, nr_of):
                 raw = fh.read()
         except OSError as exc:
             out.append({"level": "error", "check": "mpr", "code": "read", "part": nr_of.get(f),
-                        "file": f, "msg": "не удалось прочитать: %s" % exc})
+                        "file": f, "msg": M("не удалось прочитать: %s", "nu s-a putut citi: %s", "could not read: %s", str(exc))})
             continue
         txt = raw.decode("cp1252", errors="replace").replace("\r\n", "\n")
         issues, _n = CMPR.check_text(txt, 1.0, 60.0)
@@ -101,7 +115,8 @@ def run(order, model_json=None, use_model=True):
               "checked_at": time.strftime("%Y-%m-%d %H:%M:%S"), "sources": {}, "findings": [],
               "parts": []}
     if not os.path.isdir(order):
-        report["fatal"] = "папка не найдена: %s" % order
+        report["fatal"] = M("папка не найдена: %s", "dosarul nu există: %s", "folder not found: %s", order)
+        report["fatal_tr"] = translations(report["fatal"])
         return report
 
     xlsx = CB.find_cut_lists(order)
@@ -125,13 +140,17 @@ def run(order, model_json=None, use_model=True):
         try:
             m = CM.collect(order, data, banding=b)
         except Exception as exc:  # a broken model must not hide the rest
-            m = {"status": "not_checked", "reason": "ошибка при проверке модели: %s" % exc,
+            m = {"status": "not_checked", "reason": M("ошибка при проверке модели: %s", "eroare la verificarea modelului: %s",
+                                     "the model check failed: %s", str(exc)),
                  "findings": [], "model": None}
         report["sources"]["model"] = {"status": m["status"],
-                                      "reason": m.get("reason") or ("в папке нет 3D-модели (3d_model\\*.dxf)"
+                                      "reason": m.get("reason") or (M("в папке нет 3D-модели (3d_model\\*.dxf)",
+                                                                      "dosarul nu are model 3D (3d_model\\*.dxf)",
+                                                                      "the folder has no 3D model (3d_model\\*.dxf)")
                                                                     if m["status"] == "absent" else None),
                                       "file": m.get("model"), "bodies": m.get("bodies"),
                                       "reader": m.get("reader")}
+        report["sources"]["model"]["reason_tr"] = translations(report["sources"]["model"]["reason"])
         if m.get("glb"):
             report["model3d"] = {"url": "/model/%s" % os.path.basename(m["glb"]),
                                  "approx": bool(m.get("glb_approx")),
@@ -139,18 +158,22 @@ def run(order, model_json=None, use_model=True):
         findings += m["findings"]
         if m["status"] == "not_checked":
             findings.append({"level": "info", "check": "model", "code": "read", "part": None,
-                             "file": m.get("model"), "msg": "модель не проверена: %s" % m["reason"]})
+                             "file": m.get("model"), "msg": M("модель не проверена: %s", "modelul nu a fost verificat: %s",
+                                     "the model was not checked: %s", m["reason"])})
     else:
         report["sources"]["model"] = {"status": "skipped"}
 
     for nr in b["unchecked"]:
         findings.append({"level": "info", "check": "banding", "code": "noprog", "part": nr,
-                         "file": None, "msg": "кромка есть, но программы нет — метки сверить не с чем"})
+                         "file": None, "msg": M("кромка есть, но программы нет — метки сверить не с чем",
+                                  "are cant, dar nu are program — marcajele nu au cu ce fi comparate",
+                                  "banded, but no program — no marks to compare")})
 
     for f in findings:
         f["check_name"] = CHECKS.get(f["check"], f["check"])
         f["code_name"] = CODES.get(f["code"], f["code"])
         f["file_name"] = os.path.basename(f["file"]) if f.get("file") else None
+        f["msg_tr"] = translations(f["msg"])          # the browser page's Romanian and English
     order_lv = {"error": 0, "warning": 1, "info": 2}
     findings.sort(key=lambda f: (CB.sort_nr(f["part"]) if f["part"] else (-1, ""),
                                  order_lv.get(f["level"], 3)))

@@ -9,6 +9,19 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.30.0] — 2026-12-07
+
+### Added
+
+- **The findings in Romanian and English too.** Every message of
+  `check_model.py`, `check_banding.py` and `check_order.py` — and the
+  English ones of `check_mpr.py` — is built in all three languages by the
+  new `msgs.py`: a Russian `str`, so the command line and every caller see
+  what they saw before, carrying its Romanian and English in `.tr`. The
+  JSON report puts them beside each finding as `msg_tr`, and the reasons a
+  model was not read as `reason_tr`. The browser page shows them in the
+  language picked, in the list, in "copy list" and in the search.
+
 ## [0.29.0] — 2026-12-07
 
 ### Added

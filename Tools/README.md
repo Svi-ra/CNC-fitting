@@ -1431,8 +1431,10 @@ exploded apart without leaving their assembly order, coloured by material,
 labelled with their cut-list numbers, a window per module (`mod-1`,
 `mod-2` … in the ID) and per drawer (`OpenType` = `sertar`), and a PDF of
 it, a window per page, drawn with an orthographic camera. The page switches
-between Russian, Romanian and English (RU / RO / EN, top right); the
-findings' own text stays Russian. How to use it, step by step:
+between Russian, Romanian and English (RU / RO / EN, top right), the
+findings included: the checks build each message in all three languages
+(`msgs.py`), and the JSON report carries `msg_tr` = `{"ro", "en"}` beside
+the Russian `msg`. How to use it, step by step:
 [Docs/check-order-ui.md](../Docs/check-order-ui.md).
 
 ## Limits — read this before the first cut

@@ -54,17 +54,20 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
+from msgs import M, cat, join, same  # noqa: E402
+
 EDGES = ("L-1", "L-2", "W-1", "W-2")
 SIDES = ("lower", "upper", "left", "right")
-SIDE_RU = {"lower": "нижняя", "upper": "верхняя", "left": "левая", "right": "правая"}
+SIDE_RU = {"lower": M("нижняя", "inferior", "lower"), "upper": M("верхняя", "superior", "upper"),
+           "left": M("левая", "stâng", "left"), "right": M("правая", "drept", "right")}
 ALONG = {"L-1": "lower", "L-2": "upper", "W-1": "left", "W-2": "right"}
 ACROSS = {"L-1": "left", "L-2": "right", "W-1": "lower", "W-2": "upper"}
 # the piece turned over about its long axis, its short axis, end for end
 TURNS = (
-    ("как лежит", {}),
-    ("перевёрнута вокруг X", {"lower": "upper", "upper": "lower"}),
-    ("перевёрнута вокруг Y", {"left": "right", "right": "left"}),
-    ("развёрнута конец в конец", {"lower": "upper", "upper": "lower",
+    (M("как лежит", "așa cum stă", "as it lies"), {}),
+    (M("перевёрнута вокруг X", "întoarsă în jurul lui X", "turned over about X"), {"lower": "upper", "upper": "lower"}),
+    (M("перевёрнута вокруг Y", "întoarsă în jurul lui Y", "turned over about Y"), {"left": "right", "right": "left"}),
+    (M("развёрнута конец в конец", "rotită cap la cap", "turned end for end"), {"lower": "upper", "upper": "lower",
                                   "left": "right", "right": "left"}),
 )
 MPR_NAME = re.compile(r"^(?P<nr>\d+[A-Za-z]*)_(?P<side>face|back)_x(?P<qty>\d+)"
@@ -194,7 +197,7 @@ def edge_name(cells):
 
 
 def _where(line):
-    return "%s, строка %d" % (os.path.basename(line["file"]), line["row"])
+    return M("%s, строка %d", "%s, rândul %d", "%s, row %d", os.path.basename(line["file"]), line["row"])
 
 
 def edge_issues(line):
@@ -206,22 +209,28 @@ def edge_issues(line):
             continue
         name, desig, thick = cells[0], cells[1], cells[2]
         if not name:
-            out.append(("error", "%s: обозначение/толщина кромки без названия материала" % e))
+            out.append(("error", M("%s: обозначение/толщина кромки без названия материала",
+                                     "%s: denumire/grosime de cant fără numele materialului",
+                                     "%s: banding designation/thickness with no material name", e)))
             continue
         if desig and desig != name:
-            out.append(("warning", "%s: обозначение «%s» не совпадает с названием «%s»"
-                        % (e, desig, name)))
+            out.append(("warning", M("%s: обозначение «%s» не совпадает с названием «%s»",
+                                     "%s: denumirea „%s” nu corespunde cu numele „%s”",
+                                     "%s: designation \"%s\" does not match the name \"%s\"", e, desig, name)))
         m = re.search(r"/\s*([\d.,]+)\s*$", name)
         want = m.group(1).replace(",", ".") if m else None
         try:
             if want and thick and abs(float(thick) - float(want)) > TOL:
-                out.append(("error", "%s: толщина кромки %s, а по названию «%s» — %s"
-                            % (e, thick, name, want)))
+                out.append(("error", M("%s: толщина кромки %s, а по названию «%s» — %s",
+                                       "%s: grosimea cantului %s, dar după numele „%s” — %s",
+                                       "%s: banding thickness %s, but the name \"%s\" says %s", e, thick, name, want)))
         except ValueError:
-            out.append(("error", "%s: толщина кромки «%s» — не число" % (e, thick)))
+            out.append(("error", M("%s: толщина кромки «%s» — не число", "%s: grosimea cantului „%s” nu e un număr",
+                                   "%s: banding thickness \"%s\" is not a number", e, thick)))
         if want and not thick:
-            out.append(("error", "%s: толщина кромки не заполнена, по названию «%s» — %s"
-                        % (e, name, want)))
+            out.append(("error", M("%s: толщина кромки не заполнена, по названию «%s» — %s",
+                                   "%s: grosimea cantului lipsește, după numele „%s” — %s",
+                                   "%s: banding thickness is empty, the name \"%s\" says %s", e, name, want)))
     return out
 
 
@@ -271,14 +280,16 @@ def read_marks(path):
             continue
         side = mnm.split(None, 1)[1].strip().lower() if " " in mnm else ""
         if side not in SIDES:
-            problems.append("метка «%s»: неизвестная сторона" % mnm)
+            problems.append(M("метка «%s»: неизвестная сторона", "marcajul „%s”: latură necunoscută",
+                              "mark \"%s\": unknown side", mnm))
             continue
         out.append({"side": side, "XA": _expr(p.get("XA")), "YA": _expr(p.get("YA")),
                     "BR": _expr(p.get("BR")), "WI": _expr(p.get("WI"))})
     sides = [m["side"] for m in out]
     for s in set(sides):
         if sides.count(s) > 1:
-            problems.append("%d метки на одной кромке (%s)" % (sides.count(s), SIDE_RU[s]))
+            problems.append(M("%d метки на одной кромке (%s)", "%d marcaje pe același cant (%s)",
+                              "%d marks on one edge (%s)", sides.count(s), SIDE_RU[s]))
     if la is not None and br is not None:
         for m in out:
             problems += _mark_geometry(m, la, br)
@@ -296,10 +307,12 @@ def _mark_geometry(m, la, br):
     out = []
     for key, w, g in (("XA", xa, got[0]), ("YA", ya, got[1]), ("WI", wi, got[3])):
         if g is None or abs(g - w) > 0.5:
-            out.append("метка (%s кромка): %s=%s, ожидалось %g" % (SIDE_RU[m["side"]], key, g, w))
+            out.append(M("метка (%s кромка): %s=%s, ожидалось %g", "marcaj (cant %s): %s=%s, se aștepta %g",
+                         "mark (%s edge): %s=%s, expected %g", SIDE_RU[m["side"]], key, g, w))
     if got[2] is None or abs(got[2] - ln) > 0.5:
-        out.append("метка (%s кромка) длиной %s мм, а кромка %g мм" % (
-            SIDE_RU[m["side"]], "?" if got[2] is None else "%g" % (got[2] / 2), ln / 2))
+        out.append(M("метка (%s кромка) длиной %s мм, а кромка %g мм", "marcaj (cant %s) lung de %s mm, iar cantul %g mm",
+                     "mark (%s edge) %s mm long, the edge is %g mm", SIDE_RU[m["side"]],
+                     "?" if got[2] is None else "%g" % (got[2] / 2), ln / 2))
     return out
 
 
@@ -331,25 +344,34 @@ def compare_lists(general, per_material):
     p = {l["nr"]: l for l in per_material}
     for nr in sorted(set(g) | set(p), key=sort_nr):
         if nr not in g:
-            out.append(finding("error", "list", "есть в %s, нет в общем листе"
-                               % os.path.basename(p[nr]["file"]), nr, p[nr]["file"]))
+            out.append(finding("error", "list", M("есть в %s, нет в общем листе", "e în %s, lipsește din lista generală",
+                                                  "in %s, not in the general list", os.path.basename(p[nr]["file"])),
+                               nr, p[nr]["file"]))
         elif nr not in p:
-            out.append(finding("error", "list", "есть в общем листе, нет ни в одном листе по материалам",
+            out.append(finding("error", "list", M("есть в общем листе, нет ни в одном листе по материалам",
+                                                  "e în lista generală, lipsește din toate listele pe materiale",
+                                                  "in the general list, in none of the lists by material"),
                                nr, g[nr]["file"]))
         else:
             a, b = g[nr], p[nr]
             fb = os.path.basename(b["file"])
             if a["material"] != b["material"]:
-                out.append(finding("error", "list", "материал «%s» в общем листе, «%s» в %s"
-                                   % (a["material"], b["material"], fb), nr, b["file"]))
-            for what, i, ru in (("L", 1, "длина"), ("W", 2, "ширина"), ("qty", 3, "количество")):
+                out.append(finding("error", "list", M("материал «%s» в общем листе, «%s» в %s",
+                                                      "materialul „%s” în lista generală, „%s” în %s",
+                                                      "material \"%s\" in the general list, \"%s\" in %s",
+                                                      a["material"], b["material"], fb), nr, b["file"]))
+            for what, i, ru in (("L", 1, M("длина", "lungimea", "length")), ("W", 2, M("ширина", "lățimea", "width")),
+                                ("qty", 3, M("количество", "cantitatea", "quantity"))):
                 if _key(a)[i] != _key(b)[i]:
-                    out.append(finding("error", "list", "%s %s в общем листе, %s в %s"
-                                       % (ru, _txt(a[what]), _txt(b[what]), fb), nr, b["file"]))
+                    out.append(finding("error", "list", M("%s %s в общем листе, %s в %s", "%s %s în lista generală, %s în %s",
+                                                          "%s %s in the general list, %s in %s",
+                                                          ru, _txt(a[what]), _txt(b[what]), fb), nr, b["file"]))
             for j, e in enumerate(EDGES):
                 if _key(a)[4][j] != _key(b)[4][j]:
-                    out.append(finding("error", "list", "кромка %s: «%s» в общем листе, «%s» в %s"
-                                       % (e, _key(a)[4][j] or "нет", _key(b)[4][j] or "нет", fb),
+                    out.append(finding("error", "list", M("кромка %s: «%s» в общем листе, «%s» в %s",
+                                                          "cantul %s: „%s” în lista generală, „%s” în %s",
+                                                          "banding %s: \"%s\" in the general list, \"%s\" in %s",
+                                                          e, _key(a)[4][j] or NONE, _key(b)[4][j] or NONE, fb),
                                        nr, b["file"]))
     return out
 
@@ -359,12 +381,15 @@ def sort_nr(nr):
     return (int(m.group(1)), m.group(2)) if m else (10 ** 9, nr or "")
 
 
+NONE = M("нет", "niciunul", "none")
+
+
 def _sides(s):
-    return ", ".join(SIDE_RU[x] for x in SIDES if x in s) or "нет"
+    return join(", ", [SIDE_RU[x] for x in SIDES if x in s]) if s else NONE
 
 
 def _edges(line):
-    return " ".join(e for e in EDGES if line["edges"][e]) or "нет"
+    return " ".join(e for e in EDGES if line["edges"][e]) or NONE
 
 
 def check_part(line, programs):
@@ -378,13 +403,16 @@ def check_part(line, programs):
         for p in problems:
             out.append(finding("error", "mark", p, nr, path))
         if la is None or br is None:
-            out.append(finding("error", "mark", "нет _BSX/_BSY в заголовке программы", nr, path))
+            out.append(finding("error", "mark", M("нет _BSX/_BSY в заголовке программы",
+                                                  "antetul programului nu are _BSX/_BSY",
+                                                  "no _BSX/_BSY in the program's head"), nr, path))
             continue
         along = abs(la - L) < TOL and abs(br - W) < TOL
         across = abs(la - W) < TOL and abs(br - L) < TOL
         if not (along or across):
-            out.append(finding("error", "size", "программа %gx%g, в спецификации %gx%g"
-                               % (la, br, L, W), nr, path))
+            out.append(finding("error", "size", M("программа %gx%g, в спецификации %gx%g",
+                                                  "programul %gx%g, în detaliere %gx%g",
+                                                  "program %gx%g, cut list %gx%g", la, br, L, W), nr, path))
             continue
         # a square piece: along and across are both true; the cut list's
         # own convention is along the grain
@@ -395,11 +423,15 @@ def check_part(line, programs):
     if want_sides and not exact:
         for p, want in want_sides.items():
             turned = next((tn for tn, t in TURNS[1:] if {t.get(s, s) for s in got[p]} == want), None)
-            msg = "в программе кромка: %s; по спецификации (%s) должна быть: %s" % (
-                _sides(got[p]), _edges(line), _sides(want))
+            msg = M("в программе кромка: %s; по спецификации (%s) должна быть: %s",
+                    "cant în program: %s; după detaliere (%s) trebuie: %s",
+                    "banding in the program: %s; the cut list (%s) wants: %s",
+                    _sides(got[p]), _edges(line), _sides(want))
             if turned:
-                out.append(finding("warning", "side", msg + " — та же пара кромок, но другая сторона "
-                                   "(деталь %s)" % turned, nr, p))
+                out.append(finding("warning", "side", cat(msg, M(" — та же пара кромок, но другая сторона (деталь %s)",
+                                                                 " — aceeași pereche de canturi, dar cealaltă latură (piesa %s)",
+                                                                 " — the same pair of edges, but the other side (the part %s)",
+                                                                 turned)), nr, p))
             else:
                 out.append(finding("error", "side", msg, nr, p))
     else:
@@ -408,9 +440,13 @@ def check_part(line, programs):
                 continue
             if not any({t.get(s, s) for s in got[p]} == want for _, t in TURNS[1:]):
                 out.append(finding("error", "side",
-                                   "в программе кромка: %s — не совпадает со спецификацией (%s: %s) "
-                                   "ни при каком перевороте детали" % (_sides(got[p]), _edges(line),
-                                                                       _sides(want)), nr, p))
+                                   M("в программе кромка: %s — не совпадает со спецификацией (%s: %s) "
+                                     "ни при каком перевороте детали",
+                                     "cant în program: %s — nu corespunde cu detalierea (%s: %s) "
+                                     "oricum s-ar întoarce piesa",
+                                     "banding in the program: %s — does not match the cut list (%s: %s) "
+                                     "however the part is turned",
+                                     _sides(got[p]), _edges(line), _sides(want)), nr, p))
     return out
 
 
@@ -432,10 +468,13 @@ def load_cut_lists(xlsx):
         try:
             lines = parse_cut_list(x)
         except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
-            out.append(finding("error", "read", "не удалось прочитать файл: %s" % exc, None, x))
+            out.append(finding("error", "read", M("не удалось прочитать файл: %s", "fișierul nu s-a putut citi: %s",
+                                                  "could not read the file: %s", str(exc)), None, x))
             continue
         if not lines:
-            out.append(finding("warning", "read", "в файле не найдено ни одной строки детали", None, x))
+            out.append(finding("warning", "read", M("в файле не найдено ни одной строки детали",
+                                                    "fișierul nu are niciun rând de piesă",
+                                                    "no part lines found in the file"), None, x))
         (general if "generala" in os.path.basename(x).lower() else per_mat).extend(lines)
     return (per_mat or general), general, per_mat, out
 
@@ -451,8 +490,9 @@ def collect(order=None, xlsx=None, mpr=None):
     seen = {}
     for l in lines:
         if l["nr"] in seen:
-            out.append(finding("error", "list", "номер встречается дважды: %s и %s"
-                               % (_where(seen[l["nr"]]), _where(l)), l["nr"], l["file"]))
+            out.append(finding("error", "list", M("номер встречается дважды: %s и %s", "numărul apare de două ori: %s și %s",
+                                                  "the number appears twice: %s and %s",
+                                                  _where(seen[l["nr"]]), _where(l)), l["nr"], l["file"]))
         seen[l["nr"]] = l
     for l in lines:
         for level, msg in edge_issues(l):
@@ -462,20 +502,27 @@ def collect(order=None, xlsx=None, mpr=None):
     for f in find_programs(mprdir):
         m = MPR_NAME.match(os.path.basename(f))
         if not m:
-            out.append(finding("error", "name", "имя программы не по шаблону "
-                               "<Nr>_<face|back>_x<кол>_<L>x<W>.mpr", None, f))
+            out.append(finding("error", "name", M("имя программы не по шаблону <Nr>_<face|back>_x<кол>_<L>x<W>.mpr",
+                                                  "numele programului nu urmează șablonul <Nr>_<face|back>_x<buc>_<L>x<W>.mpr",
+                                                  "the program name does not follow <Nr>_<face|back>_x<qty>_<L>x<W>.mpr"),
+                               None, f))
             continue
         nr = m.group("nr").upper()
         line = seen.get(nr)
         if line is None:
-            out.append(finding("error", "name", "в спецификации нет детали %s" % nr, nr, f))
+            out.append(finding("error", "name", M("в спецификации нет детали %s", "detalierea nu are piesa %s",
+                                                  "the cut list has no part %s", nr), nr, f))
             continue
         if _num(line["qty"]) != float(m.group("qty")):
-            out.append(finding("error", "name", "в имени программы x%s, в спецификации %s шт."
-                               % (m.group("qty"), _txt(line["qty"])), nr, f))
+            out.append(finding("error", "name", M("в имени программы x%s, в спецификации %s шт.",
+                                                  "în numele programului x%s, în detaliere %s buc.",
+                                                  "the program name says x%s, the cut list %s pcs",
+                                                  m.group("qty"), _txt(line["qty"])), nr, f))
         if sorted([float(m.group("l")), float(m.group("w"))]) != sorted([_num(line["L"]), _num(line["W"])]):
-            out.append(finding("error", "name", "в имени программы %sx%s, в спецификации %sx%s"
-                               % (m.group("l"), m.group("w"), _txt(line["L"]), _txt(line["W"])), nr, f))
+            out.append(finding("error", "name", M("в имени программы %sx%s, в спецификации %sx%s",
+                                                  "în numele programului %sx%s, în detaliere %sx%s",
+                                                  "the program name says %sx%s, the cut list %sx%s",
+                                                  m.group("l"), m.group("w"), _txt(line["L"]), _txt(line["W"])), nr, f))
         progs.setdefault(nr, []).append((f,) + read_marks(f))
 
     unchecked = []

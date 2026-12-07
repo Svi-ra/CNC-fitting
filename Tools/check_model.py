@@ -76,6 +76,8 @@ import sys
 import time
 import unicodedata
 
+from msgs import M, cat, join, same  # noqa: E402
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_banding as CB  # noqa: E402
 
@@ -209,25 +211,33 @@ def dump_model(model, timeout=180):
                     json.dump(data, fh, ensure_ascii=False)
                 os.replace(dst + ".tmp", dst)
                 return data, None
-            why_open = "в модели не найдено ни одного прочитанного тела"
+            why_open = M("в модели не найдено ни одного прочитанного тела", "modelul nu are niciun corp citit",
+                         "no readable bodies found in the model")
         except Exception as exc:        # fall back to Rhino
-            why_open = "чтение модели: %s" % exc
+            why_open = M("чтение модели: %s", "citirea modelului: %s", "reading the model: %s", str(exc))
     data, why = _dump_rhino(model, dst, timeout)
     if data is None and why_open:
-        why = "%s; Rhino: %s" % (why_open, why)
+        why = M("%s; Rhino: %s", "%s; Rhino: %s", "%s; Rhino: %s", why_open, why)
     return data, why
 
 
 def _dump_rhino(model, dst, timeout):
     rc = rhinocode()
     if not rc:
-        return None, "Rhino 8 не установлен — модель прочитать нечем"
+        return None, M("Rhino 8 не установлен — модель прочитать нечем", "Rhino 8 nu e instalat — modelul nu are cu ce fi citit",
+                       "Rhino 8 is not installed — nothing can read the model")
     inst = rhino_instances()
     if not inst:
         if rhino_process():
-            return None, ("Rhino открыт, но не принимает скрипты: закройте его стартовое окно, "
-                          "выполните в Rhino команду ScriptEditor и запустите проверку ещё раз")
-        return None, "Rhino 8 не запущен — откройте Rhino и запустите проверку ещё раз"
+            return None, M("Rhino открыт, но не принимает скрипты: закройте его стартовое окно, "
+                           "выполните в Rhino команду ScriptEditor и запустите проверку ещё раз",
+                           "Rhino e deschis, dar nu primește scripturi: închideți fereastra de start, "
+                           "rulați în Rhino comanda ScriptEditor și porniți verificarea din nou",
+                           "Rhino is open but takes no scripts: close its start window, "
+                           "run the ScriptEditor command in Rhino and start the check again")
+        return None, M("Rhino 8 не запущен — откройте Rhino и запустите проверку ещё раз",
+                       "Rhino 8 nu e pornit — deschideți Rhino și porniți verificarea din nou",
+                       "Rhino 8 is not running — open Rhino and start the check again")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     for p in (dst, dst + ".err"):
         if os.path.exists(p):
@@ -237,7 +247,7 @@ def _dump_rhino(model, dst, timeout):
     try:
         _run([rc, "--rhino", inst[0], "script", os.path.join(HERE, "rhino_dump.py")], timeout)
     except subprocess.TimeoutExpired:
-        return None, "Rhino не ответил за %d с" % timeout
+        return None, M("Rhino не ответил за %d с", "Rhino nu a răspuns în %d s", "Rhino did not answer in %d s", timeout)
     t_end = time.time() + timeout
     while time.time() < t_end:
         if os.path.exists(dst):
@@ -246,9 +256,11 @@ def _dump_rhino(model, dst, timeout):
         if os.path.exists(dst + ".err"):
             with open(dst + ".err", encoding="utf-8") as fh:
                 err = fh.read().strip().splitlines()
-            return None, "Rhino не смог прочитать модель: %s" % (err[-1] if err else "?")
+            return None, M("Rhino не смог прочитать модель: %s", "Rhino nu a putut citi modelul: %s",
+                           "Rhino could not read the model: %s", err[-1] if err else "?")
         time.sleep(0.5)
-    return None, "Rhino не выдал результат за %d с" % timeout
+    return None, M("Rhino не выдал результат за %d с", "Rhino nu a dat rezultatul în %d s",
+                   "Rhino gave no result in %d s", timeout)
 
 
 # ---------------------------------------------------------------------------
@@ -273,8 +285,10 @@ def bodies(data):
     parts, out, shifts = [], [], {}
     for i, o in enumerate(data.get("objects", [])):
         if "bbox" not in o:
-            out.append(finding("warning", "solid", "объект %s на слое «%s» — не тело, пропущен"
-                               % (o.get("type"), o.get("layer"))))
+            out.append(finding("warning", "solid", M("объект %s на слое «%s» — не тело, пропущен",
+                                                     "obiectul %s de pe stratul „%s” nu e corp, omis",
+                                                     "object %s on layer \"%s\" is not a solid, skipped",
+                                                     o.get("type"), o.get("layer"))))
             continue
         lo, hi = o["bbox"]
         bb = lo + hi
@@ -324,7 +338,7 @@ def finding(level, code, msg, part=None, file=None, bodies=()):
 
 
 def label(p):
-    return "%s (%s)" % (p["id"] or "без ID", p["layer"])
+    return M("%s (%s)", "%s (%s)", "%s (%s)", p["id"] or M("без ID", "fără ID", "no ID"), p["layer"])
 
 
 # ---------------------------------------------------------------------------
@@ -368,8 +382,10 @@ def mpr_signature(files):
 
 def fmt_sig(k):
     kind, d, depth = k
-    where = "в пласть" if kind == "V" else "в торец"
-    return "Ø%g %s, %s" % (d, where, depth if depth == "сквозное" else "глубина %g" % depth)
+    where = M("в пласть", "în față", "into the face") if kind == "V" else M("в торец", "în cant", "into the edge")
+    deep = M("сквозное", "străpunsă", "through") if depth == "сквозное" else \
+        M("глубина %g", "adâncime %g", "depth %g", depth)
+    return M("Ø%g %s, %s", "Ø%g %s, %s", "Ø%g %s, %s", d, where, deep)
 
 
 # ---------------------------------------------------------------------------
@@ -392,8 +408,9 @@ def fmt_sig(k):
 # banding marks are carried back onto the body.
 
 BAND_SIDES = ("bottom", "left", "top", "right")
-FACE_RU = {(0, -1): "слева", (0, 1): "справа", (1, -1): "спереди", (1, 1): "сзади",
-           (2, -1): "снизу", (2, 1): "сверху"}
+FACE_RU = {(0, -1): M("слева", "stânga", "left"), (0, 1): M("справа", "dreapta", "right"),
+           (1, -1): M("спереди", "față", "front"), (1, 1): M("сзади", "spate", "back"),
+           (2, -1): M("снизу", "jos", "bottom"), (2, 1): M("сверху", "sus", "top")}
 REG_TOL = 0.5       # mm: a model bore and a program bore are one within this
 BAND_OFF = 0.3      # mm: the banding strip is drawn this far off its face
 
@@ -460,10 +477,12 @@ def check_plane(p):
     box, bb = p["plane"][2], p["bb"]
     size_off = max(abs((box[k + 3] - box[k]) - (bb[k + 3] - bb[k])) for k in range(3))
     if size_off > 0.6:
-        return False, finding("warning", "attr", "Bbox тела %s другого размера (%s), чем само тело (%s) — "
-                              "плоскость детали не взята, стороны кромки определены по программе" % (
-                                  label(p), "×".join("%g" % round(box[k + 3] - box[k], 1) for k in range(3)),
-                                  "×".join("%g" % round(bb[k + 3] - bb[k], 1) for k in range(3))),
+        return False, finding("warning", "attr", M(
+            "Bbox тела %s другого размера (%s), чем само тело (%s) — плоскость детали не взята, стороны кромки определены по программе",
+            "Bbox-ul corpului %s are altă mărime (%s) decât corpul (%s) — planul piesei nu e folosit, laturile cantului se iau din program",
+            "the Bbox of body %s is another size (%s) than the body (%s) — the part's plane is not used, the banded sides come from the program",
+            label(p), "×".join("%g" % round(box[k + 3] - box[k], 1) for k in range(3)),
+            "×".join("%g" % round(bb[k + 3] - bb[k], 1) for k in range(3))),
                               bodies=[p["i"]])
     shift = max(abs(box[k] - bb[k]) for k in range(3))
     if shift > 0.6:
@@ -481,10 +500,13 @@ def shifted_planes(parts, shifts):
     for (pid, layer), ps in groups.items():
         total = sum(1 for p in parts if p["id"] == pid and p["layer"] == layer)
         mm = sorted({shifts[p["i"]] for p in ps})
-        out.append(finding("warning", "attr", "Bbox %s «%s» смещён от тела на %s мм — похоже, скопирован с "
-                           "другой детали и не обновлён; оси плоскости взяты, они совпадают" % (
-                               "у тела" if total == 1 else "у %d из %d тел" % (len(ps), total), pid,
-                               "–".join("%g" % x for x in (mm[0], mm[-1])) if len(mm) > 1 else "%g" % mm[0]),
+        out.append(finding("warning", "attr", M(
+            "Bbox %s «%s» смещён от тела на %s мм — похоже, скопирован с другой детали и не обновлён; оси плоскости взяты, они совпадают",
+            "Bbox-ul %s „%s” e decalat față de corp cu %s mm — pare copiat de la altă piesă și neactualizat; axele planului sunt folosite, ele corespund",
+            "the Bbox %s \"%s\" is %s mm off the body — it looks copied from another part and not updated; the plane's axes are used, they agree",
+            M("у тела", "al corpului", "of the body") if total == 1 else
+            M("у %d из %d тел", "a %d din %d corpuri", "of %d of %d bodies", len(ps), total), pid,
+            "–".join("%g" % x for x in (mm[0], mm[-1])) if len(mm) > 1 else "%g" % mm[0]),
                            bodies=[p["i"] for p in ps]))
     return out
 
@@ -707,8 +729,11 @@ def check_bands(lines, assigned, programs):
                 key = ("bad", p["band"])
                 if key not in seen:
                     seen.add(key)
-                    out.append(finding("error", "band", "код кромки «%s» в модели — не 4 цифры 0/1 "
-                                       "(низ, лево, верх, право плоскости детали)" % p["band"],
+                    out.append(finding("error", "band", M(
+                        "код кромки «%s» в модели — не 4 цифры 0/1 (низ, лево, верх, право плоскости детали)",
+                        "codul de cant „%s” din model nu are 4 cifre 0/1 (jos, stânga, sus, dreapta planului piesei)",
+                        "the banding code \"%s\" in the model is not 4 digits 0/1 (bottom, left, top, right of the part's plane)",
+                        p["band"]),
                                        nr, l["file"], bodies=[p["i"]]))
                 continue
             if code == ():
@@ -717,20 +742,27 @@ def check_bands(lines, assigned, programs):
             got_l, got_w = code[1] + code[3], code[0] + code[2]
             if g is None:       # square: which pair is which is not known
                 bad = got_l + got_w != want_l + want_w
-                what = "кромок %d, в спецификации %d" % (got_l + got_w, want_l + want_w)
+                what = M("кромок %d, в спецификации %d", "canturi %d, în detaliere %d", "%d banded edges, the cut list %d",
+                         got_l + got_w, want_l + want_w)
             else:
                 bad = (got_l, got_w) != (want_l, want_w)
-                what = ("вдоль волокна %d, поперёк %d; в спецификации L-1/L-2 — %d, W-1/W-2 — %d"
-                        % (got_l, got_w, want_l, want_w))
+                what = M("вдоль волокна %d, поперёк %d; в спецификации L-1/L-2 — %d, W-1/W-2 — %d",
+                         "de-a lungul fibrei %d, transversal %d; în detaliere L-1/L-2 — %d, W-1/W-2 — %d",
+                         "%d along the grain, %d across; the cut list L-1/L-2 — %d, W-1/W-2 — %d",
+                         got_l, got_w, want_l, want_w)
             if bad and ("pair", code) not in seen:
                 seen.add(("pair", code))
-                out.append(finding("error", "band", "кромка в модели (код %s): %s"
-                                   % ("".join(map(str, code)), what), nr, l["file"], bodies=[p["i"]]))
+                out.append(finding("error", "band", M("кромка в модели (код %s): %s", "cantul în model (codul %s): %s",
+                                                      "banding in the model (code %s): %s", "".join(map(str, code)), what),
+                                   nr, l["file"], bodies=[p["i"]]))
             pf = plane_faces(p)
             if pf and g is not None and line_grain_mismatch(p, l, g) and ("grain",) not in seen:
                 seen.add(("grain",))
-                out.append(finding("warning", "band", "волокно по плоскости детали в модели идёт вдоль "
-                                   "%g мм, а Lungime в спецификации %s" % (round(p["dims"][g], 1), l["L"]),
+                out.append(finding("warning", "band", M(
+                    "волокно по плоскости детали в модели идёт вдоль %g мм, а Lungime в спецификации %s",
+                    "fibra după planul piesei din model merge de-a lungul a %g mm, iar Lungime în detaliere e %s",
+                    "the grain by the part's plane in the model runs along %g mm, the cut list's Lungime is %s",
+                    round(p["dims"][g], 1), l["L"]),
                                    nr, l["file"], bodies=[p["i"]]))
             if pf:
                 mine = {pf[s] for s, c in zip(BAND_SIDES, code) if c}
@@ -738,15 +770,19 @@ def check_bands(lines, assigned, programs):
                     got = program_faces(p, f)
                     if got is not None and got != mine and ("faces", f) not in seen:
                         seen.add(("faces", f))
-                        out.append(finding("error", "band", "кромка в модели %s, а метки программы — %s"
-                                           % (faces_text(mine), faces_text(got)), nr, f, bodies=[p["i"]]))
+                        out.append(finding("error", "band", M("кромка в модели %s, а метки программы — %s",
+                                                              "cantul în model: %s, iar marcajele programului: %s",
+                                                              "banding in the model: %s, the program's marks: %s",
+                                                              faces_text(mine), faces_text(got)), nr, f, bodies=[p["i"]]))
             # the material codes, pair by pair, where a pair has one code only
             types = band_types(p["btype"])
             if any(code) and types is None and p["btype"] not in (None, ""):
                 if ("type",) not in seen:
                     seen.add(("type",))
-                    out.append(finding("warning", "band", "BandType «%s» в модели — не 4 кода, по одному на "
-                                       "сторону" % p["btype"], nr, l["file"], bodies=[p["i"]]))
+                    out.append(finding("warning", "band", M("BandType «%s» в модели — не 4 кода, по одному на сторону",
+                                                            "BandType „%s” din model nu are 4 coduri, câte unul pe latură",
+                                                            "BandType \"%s\" in the model is not 4 codes, one per side",
+                                                            p["btype"]), nr, l["file"], bodies=[p["i"]]))
                 continue
             if types is None or g is None:
                 continue
@@ -758,9 +794,11 @@ def check_bands(lines, assigned, programs):
                         code_mats[next(iter(codes))][m].add(nr)
     for c, mats in sorted(code_mats.items()):
         if len(mats) > 1:
-            out.append(finding("warning", "band", "код материала кромки «%s» (BandType) в модели — в спецификации "
-                               "это разные кромки: %s" % (c, "; ".join(
-                                   "%s (%s)" % (m, ", ".join(sorted(n, key=CB.sort_nr))) for m, n in sorted(mats.items())))))
+            out.append(finding("warning", "band", M(
+                "код материала кромки «%s» (BandType) в модели — в спецификации это разные кромки: %s",
+                "codul materialului de cant „%s” (BandType) din model — în detaliere sunt canturi diferite: %s",
+                "the banding material code \"%s\" (BandType) in the model — the cut list has different bandings for it: %s",
+                c, "; ".join("%s (%s)" % (m, ", ".join(sorted(n, key=CB.sort_nr))) for m, n in sorted(mats.items())))))
     return out
 
 
@@ -770,7 +808,7 @@ def line_grain_mismatch(p, line, g):
 
 
 def faces_text(faces):
-    return ", ".join(FACE_RU[f] for f in sorted(faces)) or "нет"
+    return join(", ", [FACE_RU[f] for f in sorted(faces)]) if faces else M("нет", "niciuna", "none")
 
 
 # ---------------------------------------------------------------------------
@@ -927,22 +965,31 @@ def check_grooves(grooves, assigned, programs):
     out, seen = [], set()
     for g in grooves:
         thin, host, box, depth = g["thin"], g["host"], g["box"], g["depth"]
-        what = "%s заходит в %s на %g мм" % (label(thin), label(host), round(depth, 1))
+        what = M("%s заходит в %s на %g мм", "%s intră în %s cu %g mm", "%s goes into %s by %g mm",
+                 label(thin), label(host), round(depth, 1))
         nr = nr_of.get(host["i"])
         if g["model"] is False:
-            out.append(finding("error", "groove", what + ", но паза в модели там нет — тела пересекаются",
+            out.append(finding("error", "groove", cat(what, M(", но паза в модели там нет — тела пересекаются",
+                                                             ", dar în model acolo nu e canal — corpurile se intersectează",
+                                                             ", but the model has no groove there — the bodies overlap")),
                                nr, bodies=[thin["i"], host["i"]]))
             continue
         files = programs.get(nr, []) if nr else []
         res = [groove_in_program(host, box, f) for f in files]
+        has = M(" — паз в модели есть", " — canalul există în model", " — the model has the groove") if g["model"] else ""
         if not files:
-            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 (", а программы у %s нет" % nr if nr else ", тело не найдено в спецификации"), "warning"
+            msg, lv = cat(what, has, M(", а программы у %s нет", ", dar %s nu are program", ", but %s has no program", nr) if nr
+                          else M(", тело не найдено в спецификации", ", corpul nu e în detaliere", ", the body is not in the cut list")), "warning"
         elif any(r is True for r in res):
             continue                    # the model's groove is in the program: all is well
         elif all(r is None for r in res):
-            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 ", но по отверстиям программы не понять, как она лежит — паз в ней не проверен", "info"
+            msg, lv = cat(what, has, M(", но по отверстиям программы не понять, как она лежит — паз в ней не проверен",
+                                       ", dar după găurile programului nu se știe cum stă piesa — canalul din program nu e verificat",
+                                       ", but the program's bores do not tell how it lies — its groove is not checked")), "info"
         else:
-            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 ", а в программе паза там нет (<109 Nuten>)", "error"
+            msg, lv = cat(what, has, M(", а в программе паза там нет (<109 Nuten>)",
+                                       ", dar programul nu are canal acolo (<109 Nuten>)",
+                                       ", but the program has no groove there (<109 Nuten>)")), "error"
         key = (nr, thin["id"], msg)
         if key not in seen:
             seen.add(key)
@@ -955,22 +1002,28 @@ def check_self(parts, grooves=None):
     out = []
     for p in parts:
         if not p["solid"]:
-            out.append(finding("error", "solid", "тело %s не замкнуто" % label(p), bodies=[p["i"]]))
+            out.append(finding("error", "solid", M("тело %s не замкнуто", "corpul %s nu e închis", "body %s is not closed",
+                                                   label(p)), bodies=[p["i"]]))
         if not p["id"]:
-            out.append(finding("warning", "attr", "у тела на слое «%s» размером %s нет ID"
-                               % (p["layer"], "×".join("%g" % x for x in p["size"]))))
+            out.append(finding("warning", "attr", M("у тела на слое «%s» размером %s нет ID",
+                                                    "corpul de pe stratul „%s” de %s nu are ID",
+                                                    "the body on layer \"%s\", %s, has no ID",
+                                                    p["layer"], "×".join("%g" % x for x in p["size"]))))
     by_layer = collections.defaultdict(set)
     for p in parts:
         by_layer[p["layer"]].add(round(p["t"], 1))
     for layer, ts in by_layer.items():
         if len(ts) > 1:
-            out.append(finding("warning", "thick", "у материала «%s» разные толщины: %s мм"
-                               % (layer, ", ".join("%g" % t for t in sorted(ts)))))
+            out.append(finding("warning", "thick", M("у материала «%s» разные толщины: %s мм",
+                                                     "materialul „%s” are grosimi diferite: %s mm",
+                                                     "material \"%s\" has different thicknesses: %s mm",
+                                                     layer, ", ".join("%g" % t for t in sorted(ts)))))
     ids = collections.Counter(p["id"] for p in parts if p["id"])
     for i, n in ids.items():
         if n > 1:
-            out.append(finding("info", "attr", "ID «%s» стоит на %d телах — по нему нельзя указать одно тело"
-                               % (i, n)))
+            out.append(finding("info", "attr", M("ID «%s» стоит на %d телах — по нему нельзя указать одно тело",
+                                                 "ID-ul „%s” e pe %d corpuri — nu poate indica un singur corp",
+                                                 "ID \"%s\" is on %d bodies — it cannot point at one body", i, n)))
     for a in parts:
         for b in parts:
             if b["i"] <= a["i"]:
@@ -988,8 +1041,9 @@ def check_self(parts, grooves=None):
                     grooves.append({"thin": thin, "host": host, "box": box, "depth": depth,
                                     "model": groove_in_model(host, box)})
             else:
-                out.append(finding("warning", "overlap", "%s и %s пересекаются: %s мм"
-                                   % (label(a), label(b), " × ".join("%g" % round(o, 1) for o in ov)),
+                out.append(finding("warning", "overlap", M("%s и %s пересекаются: %s мм", "%s și %s se intersectează: %s mm",
+                                                           "%s and %s overlap: %s mm",
+                                                           label(a), label(b), " × ".join("%g" % round(o, 1) for o in ov)),
                                    bodies=[a["i"], b["i"]]))
     out += check_mates(parts)
     return out
@@ -1025,12 +1079,14 @@ def check_mates(parts):
                         d = _axis_dist(h, h2)
                         if best is None or d < best:
                             best = d
-                    what = "Ø%g глубиной %g в %s выходит на %s" % (2 * h["r"], round(h["L"], 2),
-                                                                   label(a), label(b))
+                    what = M("Ø%g глубиной %g в %s выходит на %s", "Ø%g adâncime %g în %s iese pe %s",
+                             "Ø%g, %g deep, in %s opens onto %s", 2 * h["r"], round(h["L"], 2), label(a), label(b))
                     if best is None or best > NEAR:
-                        msg, lv = what + ", а там нет ответного отверстия", "warning"
+                        msg, lv = cat(what, M(", а там нет ответного отверстия", ", iar acolo nu e gaura pereche",
+                                              ", which has no mating bore there")), "warning"
                     elif best > COAX:
-                        msg, lv = what + ", ответное отверстие смещено на %.2f мм" % best, "error"
+                        msg, lv = cat(what, M(", ответное отверстие смещено на %.2f мм", ", gaura pereche e decalată cu %.2f mm",
+                                              ", the mating bore is %.2f mm off", best)), "error"
                     else:
                         continue
                     key = (a["id"], b["id"], msg)
@@ -1075,16 +1131,22 @@ def check_against(parts, lines, programs):
         if len(cand) != want:
             nrs = ", ".join(l["nr"] for l in ls)
             if not cand:
-                out.append(finding("error", "match", "в модели нет тел «%s» %s на слое «%s»"
-                                   % (ls[0]["name"], "×".join("%g" % x for x in size), mat),
+                out.append(finding("error", "match", M("в модели нет тел «%s» %s на слое «%s»",
+                                                       "modelul nu are corpuri „%s” %s pe stratul „%s”",
+                                                       "the model has no bodies \"%s\" %s on layer \"%s\"",
+                                                       ls[0]["name"], "×".join("%g" % x for x in size), mat),
                                    ls[0]["nr"], ls[0]["file"]))
             else:
-                out.append(finding("error", "qty", "в модели %d тел, в спецификации %d шт. (%s)"
-                                   % (len(cand), want, nrs), ls[0]["nr"], ls[0]["file"]))
+                out.append(finding("error", "qty", M("в модели %d тел, в спецификации %d шт. (%s)",
+                                                     "în model %d corpuri, în detaliere %d buc. (%s)",
+                                                     "%d bodies in the model, %d pcs in the cut list (%s)",
+                                                     len(cand), want, nrs), ls[0]["nr"], ls[0]["file"]))
     for p in parts:
         if p["i"] not in used:
-            out.append(finding("error", "match", "тело %s %s×%g не найдено в спецификации" % (
-                label(p), "×".join("%g" % round(x, 1) for x in p["size"]), round(p["t"], 1)),
+            out.append(finding("error", "match", M("тело %s %s×%g не найдено в спецификации",
+                                                   "corpul %s %s×%g nu e în detaliere",
+                                                   "body %s %s×%g is not in the cut list",
+                                                   label(p), "×".join("%g" % round(x, 1) for x in p["size"]), round(p["t"], 1)),
                 bodies=[p["i"]]))
 
     for l in lines:
@@ -1094,32 +1156,41 @@ def check_against(parts, lines, programs):
             continue
         n_edges = sum(1 for e in CB.EDGES if l["edges"][e])
         if n_edges and min(p["t"] for p in ps) <= THIN:
-            out.append(finding("warning", "band", "кромка на детали толщиной %g мм (%s) — проверить, "
-                               "нужна ли она" % (round(min(p["t"] for p in ps), 1), l["material"]),
+            out.append(finding("warning", "band", M("кромка на детали толщиной %g мм (%s) — проверить, нужна ли она",
+                                                    "cant pe o piesă de %g mm (%s) — verificați dacă e nevoie de el",
+                                                    "banding on a %g mm part (%s) — check it is wanted",
+                                                    round(min(p["t"] for p in ps), 1), l["material"]),
                                nr, l["file"]))
         sigs = {}
         for p in ps:
             sigs.setdefault(tuple(sorted(signature(p).items(), key=str)), []).append(p)
         if len(sigs) > 1:
-            out.append(finding("warning", "holes", "тела одной позиции отличаются отверстиями (%d вариантов)"
-                               % len(sigs), nr, l["file"]))
+            out.append(finding("warning", "holes", M("тела одной позиции отличаются отверстиями (%d вариантов)",
+                                                     "corpurile aceleiași poziții diferă prin găuri (%d variante)",
+                                                     "the bodies of one line differ in their bores (%d sets)",
+                                                     len(sigs)), nr, l["file"]))
         sg = signature(ps[0])
         files = programs.get(nr, [])
         if sg and not files:
-            out.append(finding("error", "noprog", "в модели %d отверстий, а программы нет"
-                               % sum(sg.values()), nr, l["file"]))
+            out.append(finding("error", "noprog", M("в модели %d отверстий, а программы нет",
+                                                    "în model %d găuri, dar programul lipsește",
+                                                    "%d bores in the model, but no program",
+                                                    sum(sg.values())), nr, l["file"]))
             continue
         if not files:
             continue
         sm = mpr_signature(files)
         if not sg and sm:
-            out.append(finding("error", "holes", "в модели отверстий нет, а в программе %d"
-                               % sum(sm.values()), nr, files[0]))
+            out.append(finding("error", "holes", M("в модели отверстий нет, а в программе %d",
+                                                   "în model nu sunt găuri, iar în program %d",
+                                                   "no bores in the model, %d in the program",
+                                                   sum(sm.values())), nr, files[0]))
             continue
         for k in sorted(set(sg) | set(sm), key=str):
             if sg.get(k, 0) != sm.get(k, 0):
-                out.append(finding("error", "holes", "%s: в модели %d, в программе %d"
-                                   % (fmt_sig(k), sg.get(k, 0), sm.get(k, 0)), nr, files[0]))
+                out.append(finding("error", "holes", M("%s: в модели %d, в программе %d", "%s: în model %d, în program %d",
+                                                       "%s: %d in the model, %d in the program",
+                                                       fmt_sig(k), sg.get(k, 0), sm.get(k, 0)), nr, files[0]))
     return out, assigned
 
 
@@ -1127,13 +1198,16 @@ def collect(order, data=None, banding=None):
     """{status, model, findings, parts_by_nr}. status: ok | not_checked."""
     models = find_model(order)
     if not models and data is None:
-        return {"status": "absent", "reason": "в папке заказа нет 3D-модели", "findings": [],
+        return {"status": "absent", "reason": M("в папке заказа нет 3D-модели", "dosarul comenzii nu are model 3D",
+                                        "the order folder has no 3D model"), "findings": [],
                 "model": None, "assigned": {}}
     model = models[0] if models else None
     out = []
     if len(models) > 1:
-        out.append(finding("warning", "read", "моделей несколько, проверяется %s"
-                           % os.path.basename(model), None, model))
+        out.append(finding("warning", "read", M("моделей несколько, проверяется %s",
+                                                "sunt mai multe modele, se verifică %s",
+                                                "there are several models, checking %s",
+                                                os.path.basename(model)), None, model))
     if data is None:
         data, why = dump_model(model)
         if data is None:
@@ -1144,7 +1218,8 @@ def collect(order, data=None, banding=None):
     for f in out:
         f["file"] = f["file"] or model
     if not parts:
-        out.append(finding("error", "read", "в модели не найдено ни одного тела", None, model))
+        out.append(finding("error", "read", M("в модели не найдено ни одного тела", "modelul nu are niciun corp",
+                                              "no bodies found in the model"), None, model))
         return {"status": "ok", "findings": out, "model": model, "assigned": {}, "bodies": 0}
     banding = banding or CB.collect(order)
     progs = {nr: v for nr, v in banding["programs"].items()}
