@@ -9,6 +9,64 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.28.0] — 2026-12-07
+
+### Added
+
+- **Order check: the cut list, the programs and the 3D model, alone and
+  against each other.** `check_order.py <order folder>` reads
+  `Detaliere\*.xlsx`, `Gaurire\*.mpr` and `3d_model\*.dxf` and returns one
+  report: errors, warnings and notes in Russian, for the shop. Exit code
+  0 clean, 1 warnings, 2 errors; `--json` for scripts. The rules and what
+  they found on order 1863-A are in
+  [Docs/order-check-pipeline.md](Docs/order-check-pipeline.md).
+  - `check_banding.py`: the banding marks in the programs against the cut
+    list's `L-1` … `W-2`, read as `gh_brep2mpr` lays them down; the general
+    list against the per-material lists; each mark's place and length.
+  - `check_model.py`: the model's bodies against the cut list (material,
+    name, size, count), their bores against the programs, coaxial pairs of
+    fittings, overlapping bodies. The `Banding` / `BandType` XDATA is read
+    as `gh_brep2mpr` reads `BAND` / `BANDTYPE` and compared with the cut
+    list and, through the panel's plane (`Bbox` XDATA), with the programs'
+    banding marks. A thin panel sunk into another stands in a groove only
+    if the other body is empty there and its program saws that groove
+    (`<109 Nuten>`, placed by the program's bores).
+  - `dwg_dump.py`: a DXF read without Rhino — `dxf2mpr`'s ACIS reader plus
+    the XDATA, and a triangle mesh for the 3D view (`mapbox-earcut`). A DWG
+    goes through LibreDWG's `dwgread`. `rhino_dump.py` stays as the
+    fallback inside a running Rhino 8.
+- **The check in a browser.** `check_order_ui.py` (desktop shortcut from
+  `make_desktop_shortcut.ps1`, or `check_order_ui.cmd`) serves a page on
+  this computer only: pick the order folder, read the findings by part or
+  by check. A 3D view of the model sits above the list at a fixed height
+  (drag the splitter), with layers to hide, the banded edges drawn on, and
+  an **assembly scheme**: the parts exploded apart in their assembly order,
+  coloured by material and labelled with their cut-list numbers, one window
+  per module (`mod-1`, `mod-2` … in the ID) and per drawer (`OpenType`
+  `sertar`), exported as a PDF, a window per page.
+
+### Changed
+
+- **`check_mpr.py`: comments and blocks are not machining.** `<101>`,
+  `<121>` and `<152>` — the banding marks among them, which sit outside
+  the panel on purpose — are skipped, and a macro name with a space in it
+  (`<152 \Grafischer Kommentar\>`) is read. The false
+  `Block: XA/YA=-10 outside` errors on banded programs are gone.
+
+### Fixed
+
+- **`dxf2mpr.py` reads the solids AutoCAD 2018+ and DWG 2004/2007 write.**
+  The `ASM BinaryFile4` signature is recognised, and an ACIS 4.00 binary
+  keeps its own field order instead of being converted as ASM 7.
+- **`dxf2mpr.py`: bores on one axis no longer join through the part.** A
+  bore's patches are folded together only where they touch along the axis,
+  as `gh_brep2mpr` does, so marks punched from both faces stay two holes; a
+  patch run short of three quarters of a circle (a rounded corner, a slot
+  end) is not a bore.
+- **`dxf2mpr.py`: a bore ending in another bore read too deep.** Its depth
+  came from the spline's control points, which stand off the curve; edges
+  are now sampled on the curve itself (lines, arcs, splines by de Boor).
+
 ## [0.27.0] — 2026-12-07
 
 ### Added

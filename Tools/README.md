@@ -1395,6 +1395,43 @@ not read or save local files.
   `gh_json2xlsx` components post errors on themselves — their own component, nothing
   else in the definition.
 
+## Checking an order
+
+`check_order.py` checks one order folder before it goes to the saw: the cut
+lists in `Detaliere\`, the programs in `Gaurire\`, the model in
+`3d_model\`. The rules, and what they found on a real order, are in
+[Docs/order-check-pipeline.md](../Docs/order-check-pipeline.md) (in Russian,
+as the findings are).
+
+```bash
+python check_order.py C:\orders\1863-A
+python check_order.py C:\orders\1863-A --json report.json
+```
+
+Exit code 0 clean, 1 warnings only, 2 errors. It runs three checks, each
+also usable alone:
+
+| Script | Holds |
+| --- | --- |
+| `check_banding.py` | the programs' banding marks against the cut list, read as `gh_brep2mpr` lays them down |
+| `check_mpr.py` | each program on its own (see [Quick start](#quick-start)) |
+| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings, banding (`Banding` / `BandType` / `Bbox` XDATA), grooves a thin panel stands in |
+
+The model is read from the DXF by `dwg_dump.py` with this file's own ACIS
+reader — no Rhino. The XDATA the Rhino app writes on each body comes with
+it: `ID`, `Banding`, `BandType`, `OpenType`, `Bbox` (the panel's plane, as
+JSON). A DWG needs LibreDWG's `dwgread`; anything else, a running Rhino 8
+(`rhino_dump.py`). The 3D mesh needs `pip install mapbox-earcut`; without it
+a body is drawn as its box.
+
+`check_order_ui.py` — or the desktop shortcut `make_desktop_shortcut.ps1`
+makes — shows the same in the browser: the model in 3D above the findings,
+layers to hide, banded edges drawn on, and **Схема сборки**: the parts
+exploded apart without leaving their assembly order, coloured by material,
+labelled with their cut-list numbers, a window per module (`mod-1`,
+`mod-2` … in the ID) and per drawer (`OpenType` = `sertar`), and a PDF of
+it, a window per page.
+
 ## Limits — read this before the first cut
 
 * **The output has not been run on a machine.** It matches the MPR 4.x

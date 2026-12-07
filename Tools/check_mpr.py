@@ -16,6 +16,9 @@ the spindle:
   * drill diameters are in a plausible range
   * <105 Konturfraesen> references contour elements that actually exist
 
+Comments and blocks (<101>, <121>, <152>, e.g. the banding marks) are not
+machining: they are skipped and not counted.
+
 Usage:
     python check_mpr.py PROGRAM.mpr
     python check_mpr.py C:\\out\\*.mpr
@@ -30,7 +33,12 @@ import os
 import re
 import sys
 
-MACRO_RE = re.compile(r"^<(\d+) .(\w+).\s*$")
+# the name may hold a space: <152 \Grafischer Kommentar\>
+MACRO_RE = re.compile(r"^<(\d+) \\([^\\]+)\\\s*$")
+# annotations, not machining: a text comment, a block header and the graphic
+# comments that mark edge banding, which sit outside the panel on purpose
+# (XA=-10, ...)
+ANNOTATION_IDS = {101, 121, 152}
 PARAM_RE = re.compile(r'^([A-Z_][A-Z_0-9]*)="(.*)"\s*$')
 ELEM_RE = re.compile(r"^\$E(\d+)\s*$")
 
@@ -73,6 +81,7 @@ def check_text(txt, min_dia, max_dia):
     elements = set()
     macros = []
     cur = None
+    skip = False
     params = {}
     for line in txt.split("\n"):
         m = ELEM_RE.match(line)
@@ -83,8 +92,11 @@ def check_text(txt, min_dia, max_dia):
         if m:
             if cur:
                 macros.append((cur, params))
-            cur = m.group(2)
+            cur = None if int(m.group(1)) in ANNOTATION_IDS else m.group(2)
             params = {}
+            skip = cur is None
+            continue
+        if skip:
             continue
         m = PARAM_RE.match(line)
         if m and cur:

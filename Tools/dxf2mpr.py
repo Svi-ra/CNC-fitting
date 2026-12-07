@@ -433,14 +433,28 @@ def parse_sat(text):
 
 
 SAB_SIG = b"ACIS BinaryFile"
+# AutoCAD 2018+ (DXF/DWG AC1032) writes ASM 2xx with this signature; the
+# 16-byte header and the tagged records that follow are the same.
+SAB_SIGS = (SAB_SIG, b"ASM BinaryFile4")
+
+
+def sab_start(data):
+    """Offset of a binary ACIS/ASM signature in data, or -1."""
+    hits = [data.find(s) for s in SAB_SIGS]
+    hits = [h for h in hits if h >= 0]
+    return min(hits) if hits else -1
 
 
 def parse_sab(data):
     """Binary SAB/ASM -> {index: Rec} with SAT compatible field order."""
-    start = data.find(SAB_SIG)
+    start = sab_start(data)
     if start < 0:
         return {}
     p = start + len(SAB_SIG) + 16          # signature + 4 header int32
+    # ACIS 4.00 SAB (DWG 2004/2007 3DSOLID) already has the SAT 4.0 field
+    # order; only ASM 7.0+ (AcDs, DWG/DXF 2013+) adds ids and back pointers.
+    version = struct.unpack_from("<i", data, start + len(SAB_SIG))[0] \
+        if len(data) >= start + len(SAB_SIG) + 4 else 0
     n = len(data)
     records = []
     cur = None
@@ -518,7 +532,12 @@ def parse_sab(data):
     records = [r for r in records if r and not r[0].startswith("@")]
     recs = {}
     for idx, toks in enumerate(records):
-        toks = _sab_to_sat(toks)
+        if version >= 700:
+            toks = _sab_to_sat(toks)
+        else:
+            # a 4.00 transform writes its leading 1 as a one-character string
+            toks = [t[1:] if t.startswith("@") and re.fullmatch(r"@-?[\d.eE+-]+", t) else t
+                    for t in toks]
         recs[idx] = Rec(idx, toks[0], toks, " ".join(toks))
     return recs
 
@@ -556,11 +575,14 @@ def _blob(raw):
     return raw[a + 1:b].split()
 
 
-def _read_knots(toks, p, count):
+def _read_knots(toks, p, count, out=None):
     total = 0
     for _ in range(count):
-        float(toks[p])
-        total += int(float(toks[p + 1]))
+        k = float(toks[p])
+        m = int(float(toks[p + 1]))
+        total += m
+        if out is not None:
+            out.extend([k] * m)
         p += 2
     return total, p
 
@@ -635,7 +657,8 @@ def parse_spline_curve(raw):
         p += 2                                  # degree, form
         nk = int(toks[p])
         p += 1
-        mult, p = _read_knots(toks, p, nk)
+        knots = []
+        mult, p = _read_knots(toks, p, nk, knots)
     except (ValueError, IndexError):
         return None
     cnt = mult + 2 - deg - 1
@@ -652,7 +675,49 @@ def parse_spline_curve(raw):
                         float(toks[b + 3]) if wide == 4 else 1.0))
         except ValueError:
             return None
-    return {"deg": deg, "cps": cps}
+    # ACIS leaves out the outermost knot at each end
+    knots = [knots[0]] + knots + [knots[-1]] if knots else []
+    return {"deg": deg, "cps": cps, "knots": knots}
+
+
+def nurbs_point(deg, knots, cps, t):
+    """De Boor: the point of a (rational) B-spline at parameter t."""
+    n = len(cps)
+    if len(knots) != n + deg + 1:
+        return None
+    k = deg
+    while k < n - 1 and t >= knots[k + 1]:
+        k += 1
+    d = [(cps[j][0] * cps[j][3], cps[j][1] * cps[j][3], cps[j][2] * cps[j][3], cps[j][3])
+         for j in range(k - deg, k + 1)]
+    for r in range(1, deg + 1):
+        for j in range(deg, r - 1, -1):
+            i = j + k - deg
+            den = knots[i + deg - r + 1] - knots[i]
+            a = (t - knots[i]) / den if abs(den) > EPS else 0.0
+            d[j] = tuple((1.0 - a) * d[j - 1][c] + a * d[j][c] for c in range(4))
+    w = d[deg][3] if abs(d[deg][3]) > EPS else 1.0
+    return (d[deg][0] / w, d[deg][1] / w, d[deg][2] / w)
+
+
+def curve_samples(sc, total=64):
+    """Points on a spline curve, in parameter order: every knot, and inside
+    the knot spans enough more for about `total` points (a line gets only
+    its ends)."""
+    deg, knots, cps = sc["deg"], sc.get("knots") or [], sc["cps"]
+    if len(knots) != len(cps) + deg + 1:
+        return [c[:3] for c in cps]
+    lo, hi = knots[deg], knots[len(cps)]
+    spans = sorted(set(k for k in knots if lo <= k <= hi))
+    steps = 1 if deg == 1 else max(1, min(8, -(-total // max(1, len(spans) - 1))))
+    ts = []
+    for a, b in zip(spans, spans[1:]):
+        ts += [a + (b - a) * i / steps for i in range(steps)]
+    pts = [nurbs_point(deg, knots, cps, t) for t in ts]
+    # the curve's end: the last control point of a clamped spline
+    last = cps[-1]
+    pts.append(last[:3])
+    return [q for q in pts if q is not None]
 
 
 def on_circle_points(cps):
@@ -683,6 +748,7 @@ class Hole:
         self.radius = radius
         self.tmin = tmin
         self.tmax = tmax
+        self.sweep = TWO_PI             # radians round the axis (see _sweep)
 
     def key(self, nd=3):
         return (tuple(round(c, nd) for c in self.axis),
@@ -828,12 +894,14 @@ def _shape_from_faces(recs, faces, xform):
         elif sr.type == "cone-surface":
             cyl = _cyl_from_cone(sr, loops, xform, shape.notes)
             if cyl:
+                cyl.sweep = _sweep([g for lp in loops for g in lp], cyl.axis, cyl.base)
                 cylinders.append(cyl)
         elif sr.type == "spline-surface":
-            cyl = _cyl_from_spline(sr, xform)
+            cyl = _cyl_from_spline(sr, xform, loops)
             if cyl is None:
                 cyl = _cyl_from_loops(loops)     # e.g. SAB "ref" surfaces
             if cyl:
+                cyl.sweep = _sweep([g for lp in loops for g in lp], cyl.axis, cyl.base)
                 cylinders.append(cyl)
             else:
                 shape.notes.append(
@@ -843,20 +911,58 @@ def _shape_from_faces(recs, faces, xform):
                                % sr.type)
 
     shape.holes = _merge_cylinders(cylinders)
+    shape.patches = cylinders
     return shape
 
 
 def _merge_cylinders(cyls):
+    """Fold the patches of one bore back into a single hole -- the rule of
+    gh_brep2mpr._merge. Only patches that overlap or touch along the axis are
+    one bore: two bores on one axis with material between them (marks punched
+    from both faces) stay two holes instead of joining through the part. The
+    sweep of a run is its patches' sweeps added up; a run short of a whole
+    circle is a rounded corner, a slot end or a fillet, not a bore."""
     groups = {}
     for c in cyls:
-        k = c.key()
-        if k in groups:
-            g = groups[k]
-            g.tmin = min(g.tmin, c.tmin)
-            g.tmax = max(g.tmax, c.tmax)
-        else:
-            groups[k] = Hole(c.axis, c.base, c.radius, c.tmin, c.tmax)
-    return [h for h in groups.values() if h.tmax - h.tmin > 0.05]
+        groups.setdefault(c.key(), []).append(c)
+    out = []
+    for patches in groups.values():
+        patches.sort(key=lambda c: c.tmin)
+        run = None
+        for c in patches:
+            if run is not None and c.tmin <= run.tmax + GEO_TOL:
+                run.tmax = max(run.tmax, c.tmax)
+                run.sweep += c.sweep
+                continue
+            if run is not None:
+                out.append(run)
+            run = Hole(c.axis, c.base, c.radius, c.tmin, c.tmax)
+            run.sweep = c.sweep
+        out.append(run)
+    return [h for h in out if h.tmax - h.tmin > 0.05 and h.sweep >= 0.75 * TWO_PI]
+
+
+def _sweep(segs, axis, base):
+    """How far round its axis a cylinder patch goes, radians (up to 2 pi),
+    from the points on its loop's edges."""
+    pts = []
+    for s in segs:
+        pts.extend(s.get("pts") or [s["p0"], s["p1"]])
+    ref = (1.0, 0.0, 0.0) if abs(axis[0]) < 0.9 else (0.0, 1.0, 0.0)
+    u = vnorm(vsub(ref, vmul(axis, vdot(ref, axis))))
+    v = vcross(axis, u)
+    angles = []
+    for p in pts:
+        d = vsub(p, base)
+        d = vsub(d, vmul(axis, vdot(d, axis)))
+        if vlen(d) > 1e-9:
+            angles.append(math.atan2(vdot(d, v), vdot(d, u)))
+    if len(angles) < 2:
+        return 0.0
+    angles.sort()
+    gaps = [b - a for a, b in zip(angles, angles[1:])]
+    gaps.append(angles[0] + TWO_PI - angles[-1])
+    return TWO_PI - max(gaps)
 
 
 def _plane_of(sr, xform):
@@ -886,15 +992,19 @@ def _cyl_from_cone(sr, loops, xform, notes):
     r = vlen(mj) * xform[4]
     if r < EPS:
         return None
+    return _mk_cyl(_apply_dir(xform, ax), _apply(xform, c), r, _loop_pts(loops))
+
+
+def _loop_pts(loops):
+    """Every point known to lie on the face's boundary."""
     pts = []
     for loop in loops:
         for s in loop:
-            pts.append(s["p0"])
-            pts.append(s["p1"])
-    return _mk_cyl(_apply_dir(xform, ax), _apply(xform, c), r, pts)
+            pts.extend(s.get("pts") or [s["p0"], s["p1"]])
+    return pts
 
 
-def _cyl_from_spline(sr, xform):
+def _cyl_from_spline(sr, xform, loops=None):
     sp = parse_spline_surface(sr.raw)
     if not sp:
         return None
@@ -919,18 +1029,17 @@ def _cyl_from_spline(sr, xform):
     if fit is None:
         return None
     centre, radius, _n = fit
-    allpts = [_apply(xform, p[:3]) for p in cps]
-    return _mk_cyl(_apply_dir(xform, axis), centre, radius, allpts)
+    # the face is trimmed by its loops; the surface itself may run on
+    pts = _loop_pts(loops) if loops else [_apply(xform, p[:3]) for p in cps]
+    return _mk_cyl(_apply_dir(xform, axis), centre, radius, pts)
 
 
 def _cyl_from_loops(loops):
     """Recover a cylinder from the circular edges bounding the face."""
     circles = []
-    pts = []
+    pts = _loop_pts(loops)
     for loop in loops:
         for s in loop:
-            pts.append(s["p0"])
-            pts.append(s["p1"])
             if s["r"] and s["c"] and s["n"]:
                 circles.append((s["c"], s["r"], s["n"]))
     if not circles:
@@ -984,7 +1093,8 @@ def _walk_loop(recs, loop_rec, xform):
             if seg:
                 if not forward:
                     seg = {"p0": seg["p1"], "p1": seg["p0"], "r": seg["r"],
-                           "c": seg["c"], "n": seg["n"], "m": seg["m"]}
+                           "c": seg["c"], "n": seg["n"], "m": seg["m"],
+                           "pts": seg.get("pts", [])[::-1]}
                 out.append(seg)
         ce = ptr(cr.f(1))
         if ce == start:
@@ -999,12 +1109,95 @@ def _edge_segment(recs, er, xform):
         return None
     ci = ptr(er.f(4))
     arc = _arc_of_curve(recs.get(ci) if ci is not None else None, xform)
+    pts = edge_points(recs, er, xform)
     if (er.f(5) or "forward") != "forward":
         p0, p1 = p1, p0
     if arc:
         return {"p0": p0, "p1": p1, "r": arc[1], "c": arc[0], "n": arc[2],
-                "m": arc[3]}
-    return {"p0": p0, "p1": p1, "r": None, "c": None, "n": None, "m": None}
+                "m": arc[3], "pts": pts}
+    return {"p0": p0, "p1": p1, "r": None, "c": None, "n": None, "m": None,
+            "pts": pts}
+
+
+ARC_SEG = 48                    # segments for a whole circle
+
+
+def _close3(a, b, tol=1e-6):
+    return abs(a[0] - b[0]) < tol and abs(a[1] - b[1]) < tol and abs(a[2] - b[2]) < tol
+
+
+def _arc_points(c, r, n, p0, p1, ccw, full):
+    """Points from p0 to p1 round centre c, counter-clockwise about n when
+    ccw; the whole circle from p0 back to p0 when full."""
+    u = vnorm(vsub(p0, c))
+    v = vcross(n, u)
+    if full:
+        sweep = TWO_PI if ccw else -TWO_PI
+    else:
+        d = vsub(p1, c)
+        a = math.atan2(vdot(d, v), vdot(d, u))
+        sweep = a % TWO_PI if ccw else -((-a) % TWO_PI)
+        if abs(sweep) < 1e-9:
+            sweep = TWO_PI if ccw else -TWO_PI
+    k = max(2, int(math.ceil(abs(sweep) / TWO_PI * ARC_SEG)))
+    pts = [vadd(c, vadd(vmul(u, r * math.cos(sweep * i / k)),
+                        vmul(v, r * math.sin(sweep * i / k))))
+           for i in range(k + 1)]
+    pts[0] = p0
+    pts[-1] = p0 if full else p1
+    return pts
+
+
+def edge_points(recs, er, xform):
+    """The edge as points ON it, from its start vertex to its end vertex:
+    a line's two ends, an arc sampled round its centre, a spline curve
+    evaluated -- not its control points, which stand off the curve and
+    made a bore that ends in another bore read too deep."""
+    p0 = _vertex_point(recs, ptr(er.f(1)), xform)
+    p1 = _vertex_point(recs, ptr(er.f(2)), xform)
+    if p0 is None or p1 is None:
+        return []
+    forward = (er.f(5) or "forward") == "forward"
+    full = _close3(p0, p1, 1e-6)
+    ci = ptr(er.f(4))
+    cur = recs.get(ci) if ci is not None else None
+    if cur is None or cur.type == "straight-curve":
+        return [p0, p1]
+    if cur.type == "ellipse-curve":
+        arc = _arc_of_curve(cur, xform)
+        if arc:
+            return _arc_points(arc[0], arc[1], arc[2], p0, p1, forward, full)
+        return [p0, p1]
+    sc = parse_spline_curve(cur.raw) \
+        if cur.type in ("intcurve-curve", "curve") else None
+    if not sc:
+        return [p0, p1]
+    pts = [_apply(xform, q) for q in curve_samples(sc)]
+    if not forward:
+        pts = pts[::-1]
+    if len(pts) < 2:
+        return [p0, p1]
+    closed = _close3(pts[0], pts[-1], 1e-4)
+
+    def near(q):
+        return min(range(len(pts)), key=lambda i: vlen(vsub(pts[i], q)))
+
+    i0 = near(p0)
+    if full:
+        out = (pts[:-1][i0:] + pts[:-1][:i0]) if closed else pts
+        return [p0] + list(out[1:]) + [p0]
+    i1 = near(p1)
+    if i0 <= i1:
+        out = pts[i0:i1 + 1]
+    elif closed:
+        out = pts[i0:-1] + pts[:i1 + 1]
+    else:
+        out = pts[i1:i0 + 1][::-1]
+    out = list(out)
+    if len(out) < 2:
+        out = [p0, p1]
+    out[0], out[-1] = p0, p1
+    return out
 
 
 def _vertex_point(recs, vi, xform):

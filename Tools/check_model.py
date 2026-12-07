@@ -1,0 +1,1303 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""
+check_model.py -- check an order's 3D model against itself, the cut list
+and the MPR programs.
+
+The model is <order>\3d_model\*.dxf (a .dwg, .3dm or STEP there is taken
+only when there is no DXF). It becomes a JSON dump, cached under
+%LOCALAPPDATA%\CNC-fitting\cache by the model file's path, size and time,
+read one of two ways:
+
+  * open tools, no Rhino: dwg_dump.py -- a DXF is read by dxf2mpr itself
+    (solids as ACIS SAT, ACIS SAB or ASM binary; XDATA -- ID, Banding, ...
+    -- straight from the entity); a DWG first goes through LibreDWG's
+    dwgread; mapbox-earcut meshes the faces for the 3D view
+  * Rhino 8 (other formats, and the fallback): rhino_dump.py is sent to a
+    running Rhino through RhinoCode
+
+With neither the model is reported as not checked.
+
+Checks (messages in Russian, for the shop):
+
+  model itself
+    * every object is a closed solid; it carries an ID
+    * every body of one material has the same thickness
+    * banding on a panel thinner than 6 mm
+    * bounding boxes that overlap; a thin panel sunk <= 10 mm into another by
+      its full thickness stands in a groove: the other body has to be empty
+      there (points tested against its mesh), and its program has to saw
+      that groove -- a <109 Nuten> holding the spot, as the program lies by
+      its bores, from the face it works, deep enough. Nothing is said when
+      both hold
+    * a bore that opens onto another part has a coaxial bore there (pairs of
+      fittings); marks under 1.5 mm deep are left out
+  model <-> cut list
+    * every cut-list line has its bodies, by material (= layer), name (= ID
+      without "-N") and size; their count is cant.; no body is left over
+    * the banding, read as gh_brep2mpr reads BAND / BANDTYPE: Banding's
+      left + right (the edges along the grain) are the cut list's L-1/L-2,
+      bottom + top are W-1/W-2, pair by pair; one BandType code is one
+      banding material throughout the cut list. With the panel's plane in
+      the model (Bbox / Plane as JSON) the banded faces are compared with
+      the programs' banding marks too
+    * for the 3D view, each body's banded faces: from the plane, else laid
+      on through the programs' bores; a pair with one banded edge that
+      neither settles is drawn on both, as "one of two"
+  model <-> MPR
+    * a body with bores has a program, a body without none
+    * the bores per (vertical/horizontal, diameter, depth) in the model are
+      the bores in its programs, face and back together. Lines that share
+      name and size (two identical-looking dividers) split the bodies
+      between them by this bore set.
+
+Rhino cuts a cylinder at its seam into two faces; the halves share both end
+points and are counted once. Coaxial bores across a gap are never merged
+(dxf2mpr folds patches the way gh_brep2mpr does).
+
+Usage:
+    python check_model.py C:\orders\1863-A [--json model.json]
+
+Standard library, plus what dwg_dump.py uses when it reads the model.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import glob
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_banding as CB  # noqa: E402
+
+try:
+    import dwg_dump as DD  # noqa: E402
+except Exception:                       # its reader is optional
+    DD = None
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APPDATA = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "CNC-fitting")
+RHINO_DIRS = [r"C:\Program Files\Rhino 8\System"]
+MODEL_EXT = (".dxf", ".dwg", ".3dm", ".stp", ".step")     # in order of preference
+THIN = 6.0          # mm: no edge banding on anything thinner
+GROOVE = 10.0       # mm: a thin panel sunk this deep is taken as grooved in
+MARK_DEPTH = 1.5    # mm: shallower bores are marks, not fittings
+COAX = 0.1          # mm: axes closer than this are one bore
+NEAR = 3.0          # mm: closer than this but not coaxial -> misaligned
+
+# ---------------------------------------------------------------------------
+# Rhino
+# ---------------------------------------------------------------------------
+
+
+def find_model(order):
+    hits = []
+    for sub in ("3d_model", "3D_model", "model", ""):
+        d = os.path.join(order, sub)
+        if os.path.isdir(d):
+            hits += sorted((f for f in os.listdir(d) if f.lower().endswith(MODEL_EXT)
+                            and not f.startswith("~$")),
+                           key=lambda f: (MODEL_EXT.index(os.path.splitext(f)[1].lower()), f))
+            if hits:
+                return [os.path.join(d, f) for f in hits]
+    return []
+
+
+def rhinocode():
+    for d in RHINO_DIRS:
+        p = os.path.join(d, "RhinoCode.exe")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def rhino_exe():
+    for d in RHINO_DIRS:
+        p = os.path.join(d, "Rhino.exe")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def _run(args, timeout=30):
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                          creationflags=flags, encoding="utf-8", errors="replace")
+
+
+def rhino_instances():
+    """[id, ...] of running Rhinos RhinoCode can reach."""
+    rc = rhinocode()
+    if not rc:
+        return []
+    try:
+        out = _run([rc, "list"]).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return re.findall(r"(rhinocode_remotepipe_\d+)", out)
+
+
+def rhino_process():
+    """Is a Rhino.exe running at all (reachable or not)?"""
+    try:
+        out = _run(["tasklist", "/FI", "IMAGENAME eq Rhino.exe", "/NH"]).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "rhino.exe" in out.lower()
+
+
+def rhino_status():
+    if not rhino_exe():
+        return {"installed": False, "running": False, "reachable": False}
+    reach = bool(rhino_instances())
+    return {"installed": True, "running": reach or rhino_process(), "reachable": reach}
+
+
+def start_rhino():
+    exe = rhino_exe()
+    if not exe:
+        raise RuntimeError("Rhino 8 не найден")
+    subprocess.Popen([exe], close_fds=True)
+
+
+def cache_path(model):
+    st = os.stat(model)
+    key = "%s|%d|%d" % (os.path.abspath(model).lower(), st.st_size, int(st.st_mtime))
+    return os.path.join(APPDATA, "cache", hashlib.sha1(key.encode("utf-8")).hexdigest() + ".json")
+
+
+def reader_status():
+    """Can the model be read without Rhino (DXF always, DWG with
+    LibreDWG), and meshed for the 3D view?"""
+    exe = DD.dwgread() if DD else None
+    return {"open": DD is not None, "dwg": bool(exe), "libredwg": exe,
+            "mesh": bool(DD and DD._ec is not None)}
+
+
+def _open_reader_for(model):
+    ext = os.path.splitext(model)[1].lower()
+    return DD is not None and (ext == ".dxf" or (ext == ".dwg" and bool(DD.dwgread())))
+
+
+def dump_model(model, timeout=180):
+    """(data, None) or (None, why not). The open reader first, Rhino after."""
+    dst = cache_path(model)
+    if os.path.exists(dst):
+        with open(dst, encoding="utf-8") as fh:
+            data = json.load(fh)
+        # a dump without meshes is made again when it now can be
+        stale = _open_reader_for(model) and DD._ec is not None and \
+            any(o.get("bbox") and not o.get("mesh") for o in data.get("objects", []))
+        if not stale:
+            return data, None
+    why_open = None
+    if _open_reader_for(model):
+        try:
+            data = DD.dump(model)
+            if any("bbox" in o for o in data["objects"]):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst + ".tmp", "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, ensure_ascii=False)
+                os.replace(dst + ".tmp", dst)
+                return data, None
+            why_open = "в модели не найдено ни одного прочитанного тела"
+        except Exception as exc:        # fall back to Rhino
+            why_open = "чтение модели: %s" % exc
+    data, why = _dump_rhino(model, dst, timeout)
+    if data is None and why_open:
+        why = "%s; Rhino: %s" % (why_open, why)
+    return data, why
+
+
+def _dump_rhino(model, dst, timeout):
+    rc = rhinocode()
+    if not rc:
+        return None, "Rhino 8 не установлен — модель прочитать нечем"
+    inst = rhino_instances()
+    if not inst:
+        if rhino_process():
+            return None, ("Rhino открыт, но не принимает скрипты: закройте его стартовое окно, "
+                          "выполните в Rhino команду ScriptEditor и запустите проверку ещё раз")
+        return None, "Rhino 8 не запущен — откройте Rhino и запустите проверку ещё раз"
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    for p in (dst, dst + ".err"):
+        if os.path.exists(p):
+            os.remove(p)
+    with open(os.path.join(APPDATA, "rhino_dump_args.json"), "w", encoding="utf-8") as fh:
+        json.dump({"in": os.path.abspath(model), "out": dst}, fh)
+    try:
+        _run([rc, "--rhino", inst[0], "script", os.path.join(HERE, "rhino_dump.py")], timeout)
+    except subprocess.TimeoutExpired:
+        return None, "Rhino не ответил за %d с" % timeout
+    t_end = time.time() + timeout
+    while time.time() < t_end:
+        if os.path.exists(dst):
+            with open(dst, encoding="utf-8") as fh:
+                return json.load(fh), None
+        if os.path.exists(dst + ".err"):
+            with open(dst + ".err", encoding="utf-8") as fh:
+                err = fh.read().strip().splitlines()
+            return None, "Rhino не смог прочитать модель: %s" % (err[-1] if err else "?")
+        time.sleep(0.5)
+    return None, "Rhino не выдал результат за %d с" % timeout
+
+
+# ---------------------------------------------------------------------------
+# geometry
+# ---------------------------------------------------------------------------
+
+def _sub(a, b): return [a[i] - b[i] for i in range(3)]
+def _add(a, b): return [a[i] + b[i] for i in range(3)]
+def _mul(a, s): return [x * s for x in a]
+def _dot(a, b): return sum(a[i] * b[i] for i in range(3))
+def _len(a): return math.sqrt(_dot(a, a))
+
+
+def stem(s):
+    s = re.sub(r"-\d+$", "", (s or "").strip())
+    s = unicodedata.normalize("NFC", s).replace("ţ", "ț").replace("ş", "ș")
+    return s.lower()
+
+
+def bodies(data):
+    """Parts from the dump, plus findings about objects that are not."""
+    parts, out, shifts = [], [], {}
+    for i, o in enumerate(data.get("objects", [])):
+        if "bbox" not in o:
+            out.append(finding("warning", "solid", "объект %s на слое «%s» — не тело, пропущен"
+                               % (o.get("type"), o.get("layer"))))
+            continue
+        lo, hi = o["bbox"]
+        bb = lo + hi
+        dims = [hi[k] - lo[k] for k in range(3)]
+        tax = dims.index(min(dims))
+        holes, seen = [], set()
+        for c in o.get("cylinders", []):
+            a = c["axis"]
+            p0, p1 = _add(c["c"], _mul(a, c["t0"])), _add(c["c"], _mul(a, c["t1"]))
+            k = (round(c["r"], 2),) + tuple(sorted([tuple(round(x, 2) for x in p0),
+                                                    tuple(round(x, 2) for x in p1)]))
+            if k in seen:
+                continue
+            seen.add(k)
+            ax = [abs(x) for x in a]
+            vert = ax.index(max(ax)) == tax
+            depth = c["t1"] - c["t0"]
+            holes.append({"axis": a, "base": c["c"], "r": c["r"], "p0": p0, "p1": p1,
+                          "L": depth, "kind": "V" if vert else "H",
+                          "thru": vert and abs(depth - dims[tax]) < 0.05})
+        u = o.get("user", {})
+        parts.append({"i": i, "layer": o.get("layer"), "id": u.get("ID") or o.get("name") or "",
+                      "band": u.get("Banding"), "btype": u.get("BandType"), "open": u.get("OpenType"), "plane": body_plane(u),
+                      "solid": o.get("solid"), "mesh": o.get("mesh"), "bb": bb, "dims": dims, "tax": tax,
+                      "t": dims[tax], "size": sorted(dims)[1:], "holes": holes})
+        ok, f = check_plane(parts[-1])
+        if isinstance(f, tuple):
+            shifts[i] = f[1]
+        elif f:
+            out.append(f)
+        if not ok:
+            parts[-1]["plane"] = None
+    out += shifted_planes(parts, shifts)
+    return parts, out
+
+
+def signature(p):
+    c = collections.Counter()
+    for h in p["holes"]:
+        c[(h["kind"], round(2 * h["r"], 1), "сквозное" if h["thru"] else round(h["L"], 1))] += 1
+    return c
+
+
+def finding(level, code, msg, part=None, file=None, bodies=()):
+    return {"level": level, "check": "model", "code": code, "part": part, "file": file, "msg": msg,
+            "_bodies": list(bodies)}
+
+
+def label(p):
+    return "%s (%s)" % (p["id"] or "без ID", p["layer"])
+
+
+# ---------------------------------------------------------------------------
+# MPR bores
+# ---------------------------------------------------------------------------
+
+def _mpr_blocks(path):
+    """[(macro name, {param: value})] of one program."""
+    with open(path, "rb") as fh:
+        txt = fh.read().decode("cp1252", errors="replace").replace("\r", "")
+    cur, params, blocks = None, {}, []
+    for line in txt.split("\n"):
+        m = re.match(r"^<(\d+) \\([^\\]+)\\", line)
+        if m:
+            if cur:
+                blocks.append((cur, params))
+            cur, params = m.group(2), {}
+            continue
+        m = re.match(r'^([A-Z_]+)="(.*)"\s*$', line)
+        if m and cur:
+            params[m.group(1)] = m.group(2)
+    if cur:
+        blocks.append((cur, params))
+    return blocks
+
+
+def mpr_signature(files):
+    c = collections.Counter()
+    for f in files:
+        for name, q in _mpr_blocks(f):
+            try:
+                if name == "BohrVert":
+                    thru = q.get("BM") in ("LSL", "SSS")
+                    c[("V", round(float(q["DU"]), 1), "сквозное" if thru else round(float(q["TI"]), 1))] += 1
+                elif name == "BohrHoriz":
+                    c[("H", round(float(q["DU"]), 1), round(float(q["TI"]), 1))] += 1
+            except (KeyError, ValueError):
+                pass
+    return c
+
+
+def fmt_sig(k):
+    kind, d, depth = k
+    where = "в пласть" if kind == "V" else "в торец"
+    return "Ø%g %s, %s" % (d, where, depth if depth == "сквозное" else "глубина %g" % depth)
+
+
+# ---------------------------------------------------------------------------
+# edge banding, read the way gh_brep2mpr reads BAND / BANDTYPE
+# ---------------------------------------------------------------------------
+#
+# Banding is four 0/1 characters, one per side of the panel's own plane,
+# clockwise from the bottom: bottom (-Y), left (-X), top (+Y), right (+X).
+# The plane's Y axis is the grain, so left and right are the two edges along
+# the grain -- L-1 / L-2 of the cut list -- and bottom and top the two across
+# it -- W-1 / W-2. Which of a pair is L-1 depends on how the first program
+# lies, so a pair is compared as a pair. BandType is one material code per
+# side, in the same order; it is read only where Banding has a 1.
+#
+# The sides themselves need the plane. The model carries it only when the
+# Bbox (or a Plane) attribute is a box written out as JSON, like GhostCells;
+# "Rhino.Geometry.Box" -- the type name alone -- says nothing. Without it the
+# banded faces are found through the programs: the model's bores are laid on
+# each program's bores to see how the program lies in the world, and its
+# banding marks are carried back onto the body.
+
+BAND_SIDES = ("bottom", "left", "top", "right")
+FACE_RU = {(0, -1): "слева", (0, 1): "справа", (1, -1): "спереди", (1, 1): "сзади",
+           (2, -1): "снизу", (2, 1): "сверху"}
+REG_TOL = 0.5       # mm: a model bore and a program bore are one within this
+BAND_OFF = 0.3      # mm: the banding strip is drawn this far off its face
+
+
+def band_code(value):
+    """Banding -> (0/1, 0/1, 0/1, 0/1), () when there is none, None when it is not four 0s and 1s."""
+    s = str(value).strip() if value is not None else ""
+    if not s:
+        return ()
+    if re.fullmatch(r"[01]{4}", s):
+        return tuple(int(c) for c in s)
+    return None
+
+
+def band_types(value):
+    s = str(value).strip() if value is not None else ""
+    return tuple(s) if len(s) == 4 and not any(c.isspace() for c in s) else None
+
+
+def _unit(v):
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+def body_plane(u):
+    """The panel's own plane from its attributes -> (x axis, y axis), or None."""
+    for key in ("Plane", "Bbox", "BBox"):
+        v = u.get(key)
+        if not v or not str(v).lstrip().startswith(("{", "[")):
+            continue
+        try:
+            d = json.loads(v)
+        except ValueError:
+            continue
+        if isinstance(d, list) and d:
+            d = d[0]
+        if isinstance(d, dict):
+            xa, ya = d.get("xAxis") or d.get("XAxis"), d.get("yAxis") or d.get("YAxis")
+            if isinstance(xa, list) and isinstance(ya, list) and len(xa) == 3 and len(ya) == 3:
+                return _unit(xa), _unit(ya), _box_extent(d, _unit(xa), _unit(ya))
+    return None
+
+
+def _box_extent(d, xa, ya):
+    """A Bbox written as {origin, xAxis, yAxis, x, y, z} -> its world box
+    [lo..., hi...], or None when the intervals are not there."""
+    try:
+        o = [float(v) for v in d["origin"]]
+        iv = [[float(v) for v in d[k]] for k in ("x", "y", "z")]
+    except (KeyError, TypeError, ValueError):
+        return None
+    za = _cross(xa, ya)
+    cs = [[o[k] + xa[k] * a + ya[k] * b + za[k] * c for k in range(3)]
+          for a in iv[0] for b in iv[1] for c in iv[2]]
+    return [min(c[k] for c in cs) for k in range(3)] + [max(c[k] for c in cs) for k in range(3)]
+
+
+def check_plane(p):
+    """The Bbox against the body itself -> (plane still usable, finding or None).
+    Off in place only (a copy whose attribute was not updated): its axes are
+    still taken. Another size: it is some other panel's, and is dropped."""
+    if not p["plane"] or p["plane"][2] is None:
+        return True, None
+    box, bb = p["plane"][2], p["bb"]
+    size_off = max(abs((box[k + 3] - box[k]) - (bb[k + 3] - bb[k])) for k in range(3))
+    if size_off > 0.6:
+        return False, finding("warning", "attr", "Bbox тела %s другого размера (%s), чем само тело (%s) — "
+                              "плоскость детали не взята, стороны кромки определены по программе" % (
+                                  label(p), "×".join("%g" % round(box[k + 3] - box[k], 1) for k in range(3)),
+                                  "×".join("%g" % round(bb[k + 3] - bb[k], 1) for k in range(3))),
+                              bodies=[p["i"]])
+    shift = max(abs(box[k] - bb[k]) for k in range(3))
+    if shift > 0.6:
+        return True, ("shift", round(shift, 1))
+    return True, None
+
+
+def shifted_planes(parts, shifts):
+    """One finding per name for the Bboxes that sit off their bodies."""
+    out = []
+    groups = collections.defaultdict(list)
+    for p in parts:
+        if p["i"] in shifts:
+            groups[(p["id"], p["layer"])].append(p)
+    for (pid, layer), ps in groups.items():
+        total = sum(1 for p in parts if p["id"] == pid and p["layer"] == layer)
+        mm = sorted({shifts[p["i"]] for p in ps})
+        out.append(finding("warning", "attr", "Bbox %s «%s» смещён от тела на %s мм — похоже, скопирован с "
+                           "другой детали и не обновлён; оси плоскости взяты, они совпадают" % (
+                               "у тела" if total == 1 else "у %d из %d тел" % (len(ps), total), pid,
+                               "–".join("%g" % x for x in (mm[0], mm[-1])) if len(mm) > 1 else "%g" % mm[0]),
+                           bodies=[p["i"] for p in ps]))
+    return out
+
+
+def _face_of(v):
+    """A direction -> the bounding box face it points at, (axis, ±1), or None if it is not square."""
+    k = max(range(3), key=lambda a: abs(v[a]))
+    return (k, 1 if v[k] > 0 else -1) if abs(v[k]) >= math.cos(math.radians(1.0)) else None
+
+
+def plane_faces(p):
+    """{side: face} from the body's own plane, or None."""
+    if not p["plane"]:
+        return None
+    xa, ya = p["plane"][:2]
+    out = {}
+    for side, v in (("bottom", [-c for c in ya]), ("left", [-c for c in xa]), ("top", ya), ("right", xa)):
+        f = _face_of(v)
+        if f is None or f[0] == p["tax"]:
+            return None
+        out[side] = f
+    return out
+
+
+def grain_axis(p, line):
+    """The world axis the grain runs along: the plane's Y, else the in-plane
+    side that is the cut list's Lungime, else the long side; None if square."""
+    pf = plane_faces(p)
+    if pf:
+        return pf["top"][0]
+    a, b = [k for k in range(3) if k != p["tax"]]
+    if line is not None:
+        L, W = CB._num(line["L"]), CB._num(line["W"])
+        if L is not None and W is not None and abs(L - W) > 0.6:
+            for g, c in ((a, b), (b, a)):
+                if abs(p["dims"][g] - L) < 0.6 and abs(p["dims"][c] - W) < 0.6:
+                    return g
+    if abs(p["dims"][a] - p["dims"][b]) < 0.6:
+        return None
+    return a if p["dims"][a] > p["dims"][b] else b
+
+
+def _program(path):
+    """(LA, BR, bores [(kind, X, Y, D)], banding marks [side])."""
+    la = br = None
+    bores = []
+    for name, q in _mpr_blocks(path):
+        try:
+            if name == "WerkStck":
+                la, br = float(q["LA"]), float(q["BR"])
+            elif name in ("BohrVert", "BohrHoriz"):
+                bores.append(("V" if name == "BohrVert" else "H", float(q["XA"]), float(q["YA"]),
+                              float(q["DU"])))
+        except (KeyError, ValueError):
+            pass
+    try:
+        _la, _br, marks, _pr = CB.read_marks(path)
+    except (OSError, KeyError, ValueError):
+        marks = []
+    return la, br, bores, [m["side"] for m in marks]
+
+
+def _entries(p, top):
+    """Where the body's bores enter: [(kind, point, diameter)]; vertical ones
+    only from the face `top` (axis, ±1) or right through."""
+    lo, hi = p["bb"][:3], p["bb"][3:]
+    t = p["tax"]
+    out = []
+    for h in p["holes"]:
+        if h["L"] < 0.2:
+            continue
+        for end in (h["p0"], h["p1"]):
+            if h["kind"] == "V":
+                face = hi[t] if top[1] > 0 else lo[t]
+                if abs(end[t] - face) < 0.05 or h["thru"]:
+                    out.append(("V", end, 2 * h["r"]))
+                    break
+            elif any(abs(end[a] - lo[a]) < 0.05 or abs(end[a] - hi[a]) < 0.05
+                     for a in range(3) if a != t):
+                out.append(("H", end, 2 * h["r"]))
+                break
+    return out
+
+
+def program_pose(p, path):
+    """How the program lies on the body, found by laying the body's bores on
+    the program's -> ([(ax, sx, ay, sy)] the best fits, the program), or
+    ([], program) when its bores do not say. The program's X runs along world
+    axis ax (sx = +1 from the low end), Y along ay; its top face -- the one the
+    tools work -- is X × Y."""
+    prog = _program(path)
+    la, br, bores, marks = prog
+    if la is None or not bores:
+        return [], prog
+    lo, hi = p["bb"][:3], p["bb"][3:]
+    inplane = [k for k in range(3) if k != p["tax"]]
+    best, score = [], 0
+    for ax in inplane:
+        ay = inplane[1] if ax == inplane[0] else inplane[0]
+        if abs(p["dims"][ax] - la) > 0.6 or abs(p["dims"][ay] - br) > 0.6:
+            continue
+        for sx in (1, -1):
+            for sy in (1, -1):
+                ex = [0, 0, 0]
+                ex[ax] = sx
+                ey = [0, 0, 0]
+                ey[ay] = sy
+                nz = _cross(ex, ey)
+                top = (p["tax"], 1 if nz[p["tax"]] > 0 else -1)
+                pts = []
+                for kind, e, d in _entries(p, top):
+                    x = e[ax] - lo[ax] if sx > 0 else hi[ax] - e[ax]
+                    y = e[ay] - lo[ay] if sy > 0 else hi[ay] - e[ay]
+                    pts.append((kind, x, y, d))
+                n = sum(1 for b in bores if any(
+                    k == b[0] and abs(x - b[1]) < REG_TOL and abs(y - b[2]) < REG_TOL and abs(d - b[3]) < 0.2
+                    for k, x, y, d in pts))
+                if n > score:
+                    best, score = [], n
+                if n == score and n:
+                    best.append((ax, sx, ay, sy))
+    if not best or score < max(1, math.ceil(0.6 * len(bores))):
+        return [], prog
+    return best, prog
+
+
+def _top(p, pose):
+    ax, sx, ay, sy = pose
+    ex = [0, 0, 0]
+    ex[ax] = sx
+    ey = [0, 0, 0]
+    ey[ay] = sy
+    nz = _cross(ex, ey)
+    return (p["tax"], 1 if nz[p["tax"]] > 0 else -1)
+
+
+def program_faces(p, path):
+    """The faces of the body that the program marks as banded -> set of
+    (axis, ±1), or None when the program does not say how it lies (no bores,
+    no fit, or a tie that moves the marks)."""
+    best, (la, br, bores, marks) = program_pose(p, path)
+    if not best:
+        return None
+    sets = set()
+    for ax, sx, ay, sy in best:
+        side = {"lower": (ay, -sy), "upper": (ay, sy), "left": (ax, -sx), "right": (ax, sx)}
+        sets.add(frozenset(side[m] for m in marks))
+    return set(next(iter(sets))) if len(sets) == 1 else None
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def band_faces(p, line, files):
+    """The body's banded faces for the 3D view -> [(face, sure)].
+
+    From the plane when the model has it; else pair by pair -- the two faces
+    across the grain axis for L, the two along it for W -- and where a pair
+    has only one of its two banded, the program says which, or both are
+    returned as not sure."""
+    code = band_code(p["band"])
+    if not code:
+        return []
+    pf = plane_faces(p)
+    if pf:
+        return [(pf[s], True) for s, c in zip(BAND_SIDES, code) if c]
+    marked = None
+    for f in files:
+        got = program_faces(p, f)
+        if got is not None:
+            marked = got if marked is None else marked | got
+    g = grain_axis(p, line)
+    inplane = [k for k in range(3) if k != p["tax"]]
+    if g is None:
+        if marked is not None:
+            return [(f, True) for f in sorted(marked)]
+        if sum(code) in (0, 4):
+            return [((a, s), True) for a in inplane for s in (-1, 1)] if sum(code) else []
+        return [((a, s), False) for a in inplane for s in (-1, 1)]
+    c = inplane[1] if g == inplane[0] else inplane[0]
+    out = []
+    for axis, k in ((c, code[1] + code[3]), (g, code[0] + code[2])):
+        pair = [(axis, -1), (axis, 1)]
+        if k == 2:
+            out += [(f, True) for f in pair]
+        elif k == 1:
+            hit = [f for f in pair if marked is not None and f in marked]
+            out += [(hit[0], True)] if len(hit) == 1 else [(f, False) for f in pair]
+    return out
+
+
+def face_quad(p, face):
+    """The four corners of one face of the body's box, just off it, in mm."""
+    lo, hi = p["bb"][:3], p["bb"][3:]
+    a, s = face
+    u, v = [k for k in range(3) if k != a]
+    out = []
+    for cu, cv in ((lo[u], lo[v]), (hi[u], lo[v]), (hi[u], hi[v]), (lo[u], hi[v])):
+        q = [0.0, 0.0, 0.0]
+        q[a] = hi[a] + BAND_OFF if s > 0 else lo[a] - BAND_OFF
+        q[u], q[v] = cu, cv
+        out.append([round(x, 2) for x in q])
+    return out
+
+
+def check_bands(lines, assigned, programs):
+    """Model Banding / BandType against the cut list's L-1, L-2, W-1, W-2."""
+    out = []
+    code_mats = collections.defaultdict(lambda: collections.defaultdict(set))
+    for l in lines:
+        nr = l["nr"]
+        ps = assigned.get(nr, [])
+        has = {e: bool(l["edges"][e]) for e in CB.EDGES}
+        want_l, want_w = has["L-1"] + has["L-2"], has["W-1"] + has["W-2"]
+        seen = set()
+        for p in ps:
+            code = band_code(p["band"])
+            if code is None:
+                key = ("bad", p["band"])
+                if key not in seen:
+                    seen.add(key)
+                    out.append(finding("error", "band", "код кромки «%s» в модели — не 4 цифры 0/1 "
+                                       "(низ, лево, верх, право плоскости детали)" % p["band"],
+                                       nr, l["file"], bodies=[p["i"]]))
+                continue
+            if code == ():
+                continue
+            g = grain_axis(p, l)
+            got_l, got_w = code[1] + code[3], code[0] + code[2]
+            if g is None:       # square: which pair is which is not known
+                bad = got_l + got_w != want_l + want_w
+                what = "кромок %d, в спецификации %d" % (got_l + got_w, want_l + want_w)
+            else:
+                bad = (got_l, got_w) != (want_l, want_w)
+                what = ("вдоль волокна %d, поперёк %d; в спецификации L-1/L-2 — %d, W-1/W-2 — %d"
+                        % (got_l, got_w, want_l, want_w))
+            if bad and ("pair", code) not in seen:
+                seen.add(("pair", code))
+                out.append(finding("error", "band", "кромка в модели (код %s): %s"
+                                   % ("".join(map(str, code)), what), nr, l["file"], bodies=[p["i"]]))
+            pf = plane_faces(p)
+            if pf and g is not None and line_grain_mismatch(p, l, g) and ("grain",) not in seen:
+                seen.add(("grain",))
+                out.append(finding("warning", "band", "волокно по плоскости детали в модели идёт вдоль "
+                                   "%g мм, а Lungime в спецификации %s" % (round(p["dims"][g], 1), l["L"]),
+                                   nr, l["file"], bodies=[p["i"]]))
+            if pf:
+                mine = {pf[s] for s, c in zip(BAND_SIDES, code) if c}
+                for f in programs.get(nr, []):
+                    got = program_faces(p, f)
+                    if got is not None and got != mine and ("faces", f) not in seen:
+                        seen.add(("faces", f))
+                        out.append(finding("error", "band", "кромка в модели %s, а метки программы — %s"
+                                           % (faces_text(mine), faces_text(got)), nr, f, bodies=[p["i"]]))
+            # the material codes, pair by pair, where a pair has one code only
+            types = band_types(p["btype"])
+            if any(code) and types is None and p["btype"] not in (None, ""):
+                if ("type",) not in seen:
+                    seen.add(("type",))
+                    out.append(finding("warning", "band", "BandType «%s» в модели — не 4 кода, по одному на "
+                                       "сторону" % p["btype"], nr, l["file"], bodies=[p["i"]]))
+                continue
+            if types is None or g is None:
+                continue
+            for sides, edges in (((1, 3), ("L-1", "L-2")), ((0, 2), ("W-1", "W-2"))):
+                codes = {types[k] for k in sides if code[k]}
+                mats = {CB.edge_name(l["edges"][e]) for e in edges if l["edges"][e]}
+                if len(codes) == 1 and mats:
+                    for m in mats:
+                        code_mats[next(iter(codes))][m].add(nr)
+    for c, mats in sorted(code_mats.items()):
+        if len(mats) > 1:
+            out.append(finding("warning", "band", "код материала кромки «%s» (BandType) в модели — в спецификации "
+                               "это разные кромки: %s" % (c, "; ".join(
+                                   "%s (%s)" % (m, ", ".join(sorted(n, key=CB.sort_nr))) for m, n in sorted(mats.items())))))
+    return out
+
+
+def line_grain_mismatch(p, line, g):
+    L = CB._num(line["L"])
+    return L is not None and abs(p["dims"][g] - L) > 0.6
+
+
+def faces_text(faces):
+    return ", ".join(FACE_RU[f] for f in sorted(faces)) or "нет"
+
+
+# ---------------------------------------------------------------------------
+# checks
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# grooves: a thin panel sunk into another
+# ---------------------------------------------------------------------------
+#
+# A thin panel (a back, a drawer bottom) whose box runs into another body by
+# its full thickness, no deeper than GROOVE, is taken as standing in a groove.
+# Two things are checked:
+#   * the model: the other body is empty where the thin one is -- points
+#     through the shared box are tested against its mesh (a ray, odd hits =
+#     inside). Material there means the panels collide: there is no groove.
+#   * the programs: the host's program saws a groove there -- the shared box,
+#     carried into the program the way its bores lay it (program_pose), has to
+#     lie in a <109 \Nuten\ > from the face the program works: across its
+#     width NB (on the line, or to either side of it -- gh_brep2mpr centres a
+#     blade-wide groove on its line and puts a wider one to the right of it),
+#     along XA..XE, and no deeper than TI.
+
+GROOVE_TOL = 0.3    # mm
+
+
+def _ray_hits(mesh, o, d):
+    """How many triangles of the mesh the ray o + t·d, t > 0, crosses."""
+    v, f = mesh["v"], mesh["f"]
+    n = 0
+    for k in range(0, len(f) - 2, 3):
+        a, b, c = f[k] * 3, f[k + 1] * 3, f[k + 2] * 3
+        e1 = (v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2])
+        e2 = (v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2])
+        h = (d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0])
+        det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2]
+        if abs(det) < 1e-12:
+            continue
+        inv = 1.0 / det
+        sv = (o[0] - v[a], o[1] - v[a + 1], o[2] - v[a + 2])
+        u = (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]) * inv
+        if u < 0 or u > 1:
+            continue
+        q = (sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0])
+        w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) * inv
+        if w < 0 or u + w > 1:
+            continue
+        if (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) * inv > 1e-9:
+            n += 1
+    return n
+
+
+def inside(mesh, pt):
+    """Is the point inside the closed mesh? Two skew rays must agree."""
+    a = _ray_hits(mesh, pt, (0.5773, 0.5774, 0.5775)) % 2
+    b = _ray_hits(mesh, pt, (-0.6123, 0.3536, -0.7071)) % 2
+    return bool(a and b)
+
+
+def _samples(box):
+    """Points through the box, kept GROOVE_TOL off its sides."""
+    out = []
+    for i in (0.15, 0.5, 0.85):
+        for j in (0.15, 0.5, 0.85):
+            for k in (0.15, 0.5, 0.85):
+                f = (i, j, k)
+                out.append([box[a] + GROOVE_TOL + f[a] * max(0.0, box[a + 3] - box[a] - 2 * GROOVE_TOL)
+                            for a in range(3)])
+    return out
+
+
+def groove_in_model(host, box):
+    """True: the host is empty all through the box; False: it has material
+    there; None: no closed mesh to tell."""
+    m = host.get("mesh")
+    if not m or not m.get("f") or not host["solid"]:
+        return None
+    return not any(inside(m, q) for q in _samples(box))
+
+
+def _grooves(path):
+    out = []
+    for name, q in _mpr_blocks(path):
+        if name != "Nuten":
+            continue
+        try:
+            out.append({k: float(q[k]) for k in ("XA", "YA", "XE", "YE", "NB", "TI")})
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
+def _in_groove(g, x0, x1, y0, y1, depth):
+    """The footprint [x0, x1] × [y0, y1], depth deep, lies in groove g."""
+    if depth > g["TI"] + GROOVE_TOL:
+        return False
+    t = GROOVE_TOL
+    if abs(g["YA"] - g["YE"]) < 0.01:           # along X
+        lo_, hi_ = sorted((g["XA"], g["XE"]))
+        if x0 < lo_ - t or x1 > hi_ + t:
+            return False
+        c, a, b = g["YA"], y0, y1
+        right = -1 if g["XE"] >= g["XA"] else 1
+    elif abs(g["XA"] - g["XE"]) < 0.01:         # along Y
+        lo_, hi_ = sorted((g["YA"], g["YE"]))
+        if y0 < lo_ - t or y1 > hi_ + t:
+            return False
+        c, a, b = g["XA"], x0, x1
+        right = 1 if g["YE"] >= g["YA"] else -1
+    else:
+        return False
+    w = g["NB"]
+    for s0, s1 in ((c - w / 2, c + w / 2), (c, c + right * w), (c, c - right * w)):
+        s0, s1 = min(s0, s1), max(s0, s1)
+        if a >= s0 - t and b <= s1 + t:
+            return True
+    return False
+
+
+def groove_in_program(host, box, path):
+    """True: one of the program's grooves holds the box; False: none does;
+    None: the program's bores do not say how it lies on the body."""
+    poses, _prog = program_pose(host, path)
+    if not poses:
+        return None
+    grooves = _grooves(path)
+    lo, hi = host["bb"][:3], host["bb"][3:]
+    t = host["tax"]
+    hits = []
+    for pose in poses:
+        ax, sx, ay, sy = pose
+        top = _top(host, pose)
+        face = hi[t] if top[1] > 0 else lo[t]
+        if abs((box[t + 3] if top[1] > 0 else box[t]) - face) > GROOVE_TOL:
+            hits.append(False)          # the box does not open on the face the program works
+            continue
+        depth = box[t + 3] - box[t]
+        x0, x1 = sorted(((box[ax] - lo[ax]), (box[ax + 3] - lo[ax])) if sx > 0
+                        else ((hi[ax] - box[ax + 3]), (hi[ax] - box[ax])))
+        y0, y1 = sorted(((box[ay] - lo[ay]), (box[ay + 3] - lo[ay])) if sy > 0
+                        else ((hi[ay] - box[ay + 3]), (hi[ay] - box[ay])))
+        hits.append(any(_in_groove(g, x0, x1, y0, y1, depth) for g in grooves))
+    if all(hits):
+        return True
+    if not any(hits):
+        return False
+    return None     # the bores fit more than one way and the ways disagree
+
+
+def check_grooves(grooves, assigned, programs):
+    """Each thin panel standing in another: a groove in the model and in the
+    host's program."""
+    nr_of = {p["i"]: nr for nr, ps in assigned.items() for p in ps}
+    out, seen = [], set()
+    for g in grooves:
+        thin, host, box, depth = g["thin"], g["host"], g["box"], g["depth"]
+        what = "%s заходит в %s на %g мм" % (label(thin), label(host), round(depth, 1))
+        nr = nr_of.get(host["i"])
+        if g["model"] is False:
+            out.append(finding("error", "groove", what + ", но паза в модели там нет — тела пересекаются",
+                               nr, bodies=[thin["i"], host["i"]]))
+            continue
+        files = programs.get(nr, []) if nr else []
+        res = [groove_in_program(host, box, f) for f in files]
+        if not files:
+            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 (", а программы у %s нет" % nr if nr else ", тело не найдено в спецификации"), "warning"
+        elif any(r is True for r in res):
+            continue                    # the model's groove is in the program: all is well
+        elif all(r is None for r in res):
+            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 ", но по отверстиям программы не понять, как она лежит — паз в ней не проверен", "info"
+        else:
+            msg, lv = what + (" — паз в модели есть" if g["model"] else "") +                 ", а в программе паза там нет (<109 Nuten>)", "error"
+        key = (nr, thin["id"], msg)
+        if key not in seen:
+            seen.add(key)
+            out.append(finding(lv, "groove", msg, nr, files[0] if files else None,
+                               bodies=[thin["i"], host["i"]]))
+    return out
+
+
+def check_self(parts, grooves=None):
+    out = []
+    for p in parts:
+        if not p["solid"]:
+            out.append(finding("error", "solid", "тело %s не замкнуто" % label(p), bodies=[p["i"]]))
+        if not p["id"]:
+            out.append(finding("warning", "attr", "у тела на слое «%s» размером %s нет ID"
+                               % (p["layer"], "×".join("%g" % x for x in p["size"]))))
+    by_layer = collections.defaultdict(set)
+    for p in parts:
+        by_layer[p["layer"]].add(round(p["t"], 1))
+    for layer, ts in by_layer.items():
+        if len(ts) > 1:
+            out.append(finding("warning", "thick", "у материала «%s» разные толщины: %s мм"
+                               % (layer, ", ".join("%g" % t for t in sorted(ts)))))
+    ids = collections.Counter(p["id"] for p in parts if p["id"])
+    for i, n in ids.items():
+        if n > 1:
+            out.append(finding("info", "attr", "ID «%s» стоит на %d телах — по нему нельзя указать одно тело"
+                               % (i, n)))
+    for a in parts:
+        for b in parts:
+            if b["i"] <= a["i"]:
+                continue
+            ov = [min(a["bb"][k + 3], b["bb"][k + 3]) - max(a["bb"][k], b["bb"][k]) for k in range(3)]
+            if not all(o > 0.05 for o in ov):
+                continue
+            thin = min((a, b), key=lambda p: p["t"])
+            depth = sorted(ov)[1] if abs(min(ov) - thin["t"]) < 0.05 else min(ov)
+            if thin["t"] <= THIN and abs(min(ov) - thin["t"]) < 0.05 and depth <= GROOVE:
+                host = a if thin is b else b
+                box = [max(a["bb"][k], b["bb"][k]) for k in range(3)] + \
+                      [min(a["bb"][k + 3], b["bb"][k + 3]) for k in range(3)]
+                if grooves is not None:
+                    grooves.append({"thin": thin, "host": host, "box": box, "depth": depth,
+                                    "model": groove_in_model(host, box)})
+            else:
+                out.append(finding("warning", "overlap", "%s и %s пересекаются: %s мм"
+                                   % (label(a), label(b), " × ".join("%g" % round(o, 1) for o in ov)),
+                                   bodies=[a["i"], b["i"]]))
+    out += check_mates(parts)
+    return out
+
+
+def _on_surface(p, pt, tol):
+    bb = p["bb"]
+    return all(bb[k] - tol <= pt[k] <= bb[k + 3] + tol for k in range(3)) and \
+        any(abs(pt[k] - bb[k]) < tol or abs(pt[k] - bb[k + 3]) < tol for k in range(3))
+
+
+def _axis_dist(h1, h2):
+    d = _sub(h1["base"], h2["base"])
+    return _len(_sub(d, _mul(h1["axis"], _dot(d, h1["axis"]))))
+
+
+def check_mates(parts):
+    out, seen = [], set()
+    for a in parts:
+        for h in a["holes"]:
+            if h["L"] < MARK_DEPTH:
+                continue
+            for end in (h["p0"], h["p1"]):
+                if not _on_surface(a, end, 0.05):
+                    continue
+                for b in parts:
+                    if b is a or not _on_surface(b, end, 0.1):
+                        continue
+                    best = None
+                    for h2 in b["holes"]:
+                        if abs(abs(_dot(h["axis"], h2["axis"])) - 1) > 1e-3:
+                            continue
+                        d = _axis_dist(h, h2)
+                        if best is None or d < best:
+                            best = d
+                    what = "Ø%g глубиной %g в %s выходит на %s" % (2 * h["r"], round(h["L"], 2),
+                                                                   label(a), label(b))
+                    if best is None or best > NEAR:
+                        msg, lv = what + ", а там нет ответного отверстия", "warning"
+                    elif best > COAX:
+                        msg, lv = what + ", ответное отверстие смещено на %.2f мм" % best, "error"
+                    else:
+                        continue
+                    key = (a["id"], b["id"], msg)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append(finding(lv, "mate", msg, bodies=[a["i"]]))
+    return out
+
+
+def check_against(parts, lines, programs):
+    """Model <-> cut list <-> MPR. Returns findings, and {nr: [parts]}."""
+    out = []
+    used = set()
+    assigned = {}
+    groups = collections.defaultdict(list)
+    for l in lines:
+        size = sorted([CB._num(l["L"]) or 0, CB._num(l["W"]) or 0])
+        groups[(l["material"], stem(l["name"]), tuple(size))].append(l)
+    for key, ls in groups.items():
+        mat, name, size = key
+        cand = [p for p in parts if p["layer"] == mat and stem(p["id"]) == name
+                and [round(x, 1) for x in p["size"]] == [round(x, 1) for x in size]]
+        want = sum(int(CB._num(l["qty"]) or 0) for l in ls)
+        if len(ls) == 1:
+            assigned[ls[0]["nr"]] = cand
+        else:
+            # lines that look alike: hand out bodies by their programs' bores
+            pool = list(cand)
+            for l in ls:
+                sm = mpr_signature(programs.get(l["nr"], []))
+                mine = [p for p in pool if signature(p) == sm]
+                take = mine[:int(CB._num(l["qty"]) or 0)]
+                assigned[l["nr"]] = take
+                pool = [p for p in pool if p not in take]
+            for l in ls:
+                need = int(CB._num(l["qty"]) or 0) - len(assigned[l["nr"]])
+                if need > 0 and pool:
+                    assigned[l["nr"]] += pool[:need]
+                    pool = pool[need:]
+        for p in cand:
+            used.add(p["i"])
+        if len(cand) != want:
+            nrs = ", ".join(l["nr"] for l in ls)
+            if not cand:
+                out.append(finding("error", "match", "в модели нет тел «%s» %s на слое «%s»"
+                                   % (ls[0]["name"], "×".join("%g" % x for x in size), mat),
+                                   ls[0]["nr"], ls[0]["file"]))
+            else:
+                out.append(finding("error", "qty", "в модели %d тел, в спецификации %d шт. (%s)"
+                                   % (len(cand), want, nrs), ls[0]["nr"], ls[0]["file"]))
+    for p in parts:
+        if p["i"] not in used:
+            out.append(finding("error", "match", "тело %s %s×%g не найдено в спецификации" % (
+                label(p), "×".join("%g" % round(x, 1) for x in p["size"]), round(p["t"], 1)),
+                bodies=[p["i"]]))
+
+    for l in lines:
+        nr = l["nr"]
+        ps = assigned.get(nr, [])
+        if not ps:
+            continue
+        n_edges = sum(1 for e in CB.EDGES if l["edges"][e])
+        if n_edges and min(p["t"] for p in ps) <= THIN:
+            out.append(finding("warning", "band", "кромка на детали толщиной %g мм (%s) — проверить, "
+                               "нужна ли она" % (round(min(p["t"] for p in ps), 1), l["material"]),
+                               nr, l["file"]))
+        sigs = {}
+        for p in ps:
+            sigs.setdefault(tuple(sorted(signature(p).items(), key=str)), []).append(p)
+        if len(sigs) > 1:
+            out.append(finding("warning", "holes", "тела одной позиции отличаются отверстиями (%d вариантов)"
+                               % len(sigs), nr, l["file"]))
+        sg = signature(ps[0])
+        files = programs.get(nr, [])
+        if sg and not files:
+            out.append(finding("error", "noprog", "в модели %d отверстий, а программы нет"
+                               % sum(sg.values()), nr, l["file"]))
+            continue
+        if not files:
+            continue
+        sm = mpr_signature(files)
+        if not sg and sm:
+            out.append(finding("error", "holes", "в модели отверстий нет, а в программе %d"
+                               % sum(sm.values()), nr, files[0]))
+            continue
+        for k in sorted(set(sg) | set(sm), key=str):
+            if sg.get(k, 0) != sm.get(k, 0):
+                out.append(finding("error", "holes", "%s: в модели %d, в программе %d"
+                                   % (fmt_sig(k), sg.get(k, 0), sm.get(k, 0)), nr, files[0]))
+    return out, assigned
+
+
+def collect(order, data=None, banding=None):
+    """{status, model, findings, parts_by_nr}. status: ok | not_checked."""
+    models = find_model(order)
+    if not models and data is None:
+        return {"status": "absent", "reason": "в папке заказа нет 3D-модели", "findings": [],
+                "model": None, "assigned": {}}
+    model = models[0] if models else None
+    out = []
+    if len(models) > 1:
+        out.append(finding("warning", "read", "моделей несколько, проверяется %s"
+                           % os.path.basename(model), None, model))
+    if data is None:
+        data, why = dump_model(model)
+        if data is None:
+            return {"status": "not_checked", "reason": why, "findings": out, "model": model,
+                    "assigned": {}}
+    parts, f0 = bodies(data)
+    out += f0
+    for f in out:
+        f["file"] = f["file"] or model
+    if not parts:
+        out.append(finding("error", "read", "в модели не найдено ни одного тела", None, model))
+        return {"status": "ok", "findings": out, "model": model, "assigned": {}, "bodies": 0}
+    banding = banding or CB.collect(order)
+    progs = {nr: v for nr, v in banding["programs"].items()}
+    grooves = []
+    mine = check_self(parts, grooves)
+    for f in mine:
+        f["file"] = model
+    out += mine
+    f2, assigned = check_against(parts, banding["lines"], progs)
+    for f in f2:
+        f["file"] = f["file"] or model
+    out += f2
+    f3 = check_bands(banding["lines"], assigned, progs) + check_grooves(grooves, assigned, progs)
+    for f in f3:
+        f["file"] = f["file"] or model
+    out += f3
+    nr_of = {p["i"]: nr for nr, ps in assigned.items() for p in ps}
+    line_of = {l["nr"]: l for l in banding["lines"]}
+    for f in out:
+        b = f.get("_bodies", [])
+        if f["part"] is None and b and b[0] in nr_of:
+            f["part"] = nr_of[b[0]]
+    glb, approx = None, None
+    if model:
+        try:
+            glb = glb_path(model)
+            approx = write_glb(data, glb)
+        except (OSError, ValueError, KeyError):
+            glb = None
+    return {"status": "ok", "findings": out, "model": model, "bodies": len(parts),
+            "reader": data.get("reader") or "rhino",
+            "assigned": {nr: len(v) for nr, v in assigned.items()},
+            "glb": glb, "glb_approx": approx,
+            "body_list": [body_entry(p, nr_of.get(p["i"]), line_of, progs) for p in parts]}
+
+
+def body_entry(p, nr, line_of, progs):
+    """One body for the 3D view: its index, ID, layer, cut-list line, banding
+    code and the banded faces as quads in mm (sure: false -- one of two)."""
+    try:
+        faces = band_faces(p, line_of.get(nr), progs.get(nr, []) if nr else [])
+    except (OSError, ValueError, KeyError, IndexError):
+        faces = []
+    return {"i": p["i"], "id": p["id"], "layer": p["layer"], "nr": nr, "open": p.get("open"),
+            "band": p["band"] if p["band"] else None, "plane": bool(plane_faces(p)),
+            "bands": [{"q": face_quad(p, f), "sure": s, "face": FACE_RU[f]} for f, s in faces]}
+
+
+# ---------------------------------------------------------------------------
+# GLB for the 3D view
+# ---------------------------------------------------------------------------
+
+def glb_path(model):
+    return cache_path(model)[:-5] + ".glb"
+
+
+def _box_mesh(lo, hi):
+    """A plain box from a bounding box: for a dump made without meshes."""
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    v = [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0,
+         x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]
+    quads = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    # every face gets its own four corners, so its outline is an open edge
+    vv, ff = [], []
+    for q in quads:
+        b = len(vv) // 3
+        for k in q:
+            vv += v[3 * k:3 * k + 3]
+        ff += [b, b + 1, b + 2, b, b + 2, b + 3]
+    return {"v": vv, "f": ff}
+
+
+def write_glb(data, dst):
+    """One glTF node per object that has a bounding box, named "body-<i>"
+    with extras {"i": i}, i the object's index in the dump. Rhino's Z-up
+    millimetres become glTF's Y-up metres. Returns True when any body had to
+    be drawn as its bounding box (no mesh in the dump)."""
+    import struct
+    approx = False
+    bin_parts, views, accessors, meshes, nodes = [], [], [], [], []
+    offset = 0
+
+    def add_view(blob, target):
+        nonlocal offset
+        pad = (-len(blob)) % 4
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob), "target": target})
+        bin_parts.append(blob + b"\x00" * pad)
+        offset += len(blob) + pad
+        return len(views) - 1
+
+    for i, o in enumerate(data.get("objects", [])):
+        if "bbox" not in o:
+            continue
+        m = o.get("mesh")
+        if not m or not m.get("f"):
+            m = _box_mesh(*o["bbox"])
+            approx = True
+        v = m["v"]
+        pos = []
+        for k in range(0, len(v), 3):
+            pos += [v[k] / 1000.0, v[k + 2] / 1000.0, -v[k + 1] / 1000.0]
+        xs, ys, zs = pos[0::3], pos[1::3], pos[2::3]
+        pv = add_view(struct.pack("<%df" % len(pos), *pos), 34962)
+        iv = add_view(struct.pack("<%dI" % len(m["f"]), *m["f"]), 34963)
+        accessors.append({"bufferView": pv, "componentType": 5126, "count": len(pos) // 3, "type": "VEC3",
+                          "min": [min(xs), min(ys), min(zs)], "max": [max(xs), max(ys), max(zs)]})
+        accessors.append({"bufferView": iv, "componentType": 5125, "count": len(m["f"]), "type": "SCALAR"})
+        meshes.append({"name": o.get("user", {}).get("ID") or "body-%d" % i,
+                       "primitives": [{"attributes": {"POSITION": len(accessors) - 2},
+                                       "indices": len(accessors) - 1}]})
+        nodes.append({"name": "body-%d" % i, "mesh": len(meshes) - 1,
+                      "extras": {"i": i, "id": o.get("user", {}).get("ID"), "layer": o.get("layer")}})
+    binary = b"".join(bin_parts)
+    gltf = {"asset": {"version": "2.0", "generator": "CNC-fitting check_model.py"},
+            "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes,
+            "meshes": meshes, "accessors": accessors, "bufferViews": views,
+            "buffers": [{"byteLength": len(binary)}]}
+    js = json.dumps(gltf, ensure_ascii=False).encode("utf-8")
+    js += b" " * ((-len(js)) % 4)
+    total = 12 + 8 + len(js) + 8 + len(binary)
+    out = (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(js), 0x4E4F534A) + js
+           + struct.pack("<II", len(binary), 0x004E4942) + binary)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(out)
+    os.replace(tmp, dst)
+    return approx
+
+
+def main(argv=None):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except AttributeError:
+        pass
+    ap = argparse.ArgumentParser(description="Check an order's 3D model.")
+    ap.add_argument("order")
+    ap.add_argument("--json", help="a rhino_dump.py JSON to use instead of asking Rhino")
+    a = ap.parse_args(argv)
+    data = None
+    if a.json:
+        with open(a.json, encoding="utf-8") as fh:
+            data = json.load(fh)
+    r = collect(a.order, data)
+    if r["status"] != "ok":
+        print("модель не проверена: %s" % r["reason"])
+        return 2
+    for f in r["findings"]:
+        print("%-7s %-5s %s" % (f["level"], f["part"] or "", f["msg"]))
+    print("\nтел: %d, находок: %d" % (r["bodies"], len(r["findings"])))
+    return 1 if any(f["level"] == "error" for f in r["findings"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

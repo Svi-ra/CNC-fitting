@@ -17,7 +17,7 @@ finished pieces and lay their cut list out for Excel.
 CNC-fitting/
 ├─ CHANGELOG.md               change history
 ├─ MANIFEST.md                this file
-├─ Docs/                      format references (2 files)
+├─ Docs/                      format references (2 files), the order-check design
 ├─ Examples/                  CAD sources, reference programs, output
 │  ├─ Banding/                shop programs carrying edge-banding marks
 │  ├─ CutList/                a sample Excel cut list: JSON, and an Excel XML
@@ -30,7 +30,7 @@ CNC-fitting/
 │  ├─ PAL_8681_SM_Alb_Diamant/  a real 82-part production batch
 │  ├─ Pocket*.mpr             woodWOP's own <112 Tasche>, round and rectangular
 │  └─ WoodWop_export/         woodWOP's own programs: the meshed part, Center punch
-└─ Tools/                     the converters, the checker, the GH components
+└─ Tools/                     the converters, the checkers, the GH components
 ```
 
 ## Docs — format references
@@ -38,6 +38,7 @@ CNC-fitting/
 | File | Lines | What it is |
 | --- | --- | --- |
 | `Docs/homag-mpr4x-format-us_compress.md` | 5020 | HOMAG **MPR 4.x file format** spec (9-080-42-7190-D00). Data head, variable table, coordinate systems, contour elements, and every processing macro with its ID number and parameters. This is the authority for everything `dxf2mpr.py` writes. |
+| `Docs/order-check-pipeline.md` | 310 | The order check (in Russian): what an order folder holds, the rules within and between the cut list, the programs and the model, what they found on order 1863-A, and the browser page with its 3D view and assembly scheme. |
 | `Docs/Bpp50BasicENU.md` | 2454 | WEEKE **woodWOP DXF-Import Basic 4.7.4** manual (9-882-47-4264 ENU11). Requirements on the CAD system and the drawing, and §3.3 the drawing-layer conventions (`Werkstk_<t>`, `V_Bohr…`, `H_Bohr…`, `V_Fraes…`). |
 
 Key sections used by the tooling:
@@ -244,10 +245,18 @@ the Ø8 blind holes are dowels).
 | `Tools/gh_json2xlsx_short.py` | Grasshopper Script component (Rhino 8, Python 3): as `gh_json2xlsx.py`, but the sheet keeps one cell per edge — the banding name under `L-1` … `W-2`, columns `A:I`. |
 | `Tools/gh_json2xlsx_split.py` | Grasshopper Script component (Rhino 8, Python 3): as `gh_json2xlsx.py`, but a workbook per material — the title and that block — as a branch per workbook on `PATH`, `TEXT` and `NAME` (`PROJECT - MATERIAL`). |
 | `Tools/CutListImport.bas` | Excel VBA module (Windows): `ImportCutList` / `ImportCutListHere` read that JSON and build the formatted sheet — values, widths, fills, borders, merges, page setup. Its own JSON reader; nothing to install beyond importing the `.bas`. |
+| `Tools/check_order.py` | The order check: one order folder in (`Detaliere\*.xlsx`, `Gaurire\*.mpr`, `3d_model\*.dxf`), one report out — the cut list, the programs and the model alone and against each other. Exit code 0 / 1 / 2; `--json`. |
+| `Tools/check_banding.py` | The programs' banding marks against the cut list's `L-1` … `W-2`, as `gh_brep2mpr` lays them down; the general list against the per-material lists. |
+| `Tools/check_model.py` | The 3D model against the cut list (material, name, size, count, banding) and the programs (bores, banding marks, grooves); coaxial fittings and overlaps within the model. Caches the dump under `%LOCALAPPDATA%\CNC-fitting\cache`. |
+| `Tools/dwg_dump.py` | A DXF model (or a DWG through LibreDWG) to JSON without Rhino: bodies, XDATA, bores, and a triangle mesh (`mapbox-earcut`) for the 3D view. |
+| `Tools/rhino_dump.py` | The same dump, run inside a running Rhino 8 through RhinoCode — the fallback for other formats. |
+| `Tools/check_order_ui.py`, `.html`, `.cmd` | The order check in a browser, served on this computer only: findings by part or by check, the model in 3D with layers and banded edges, and an exploded assembly scheme per module and drawer, exported as PDF. |
+| `Tools/make_desktop_shortcut.ps1` | Puts the "Проверка заказа" shortcut on the desktop. |
 | `Tools/dxf2mpr.cmd` | Windows drag-and-drop wrapper; writes to an `MPR` sub-folder. |
 | `Tools/README.md` | Usage, the full feature→macro mapping, orientation rules, options and limits. |
 
-Python 3.8+, standard library only. No install step.
+Python 3.8+, standard library only. No install step; the order check's 3D
+view wants `mapbox-earcut`, a DWG model LibreDWG's `dwgread`.
 
 ## Conventions
 
@@ -290,6 +299,16 @@ Grasshopper (.gh)
       │  Tools/dxf2mpr.py                                   │
       ▼                                                     ▼
    MPR ─────────────────► Tools/check_mpr.py ──► woodWOP ──► machine
+```
+
+Before an order goes out, `Tools/check_order.py` holds its folder together:
+
+```
+Detaliere\*.xlsx ──┐
+Gaurire\*.mpr ─────┼─► check_banding · check_mpr · check_model ──► report
+3d_model\*.dxf ────┘        (dwg_dump.py, or rhino_dump.py)        │
+                                                  check_order_ui ◄─┘
+                                        (findings, 3D view, assembly scheme → PDF)
 ```
 
 The Grasshopper route skips the export entirely: Rhino already holds the

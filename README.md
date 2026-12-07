@@ -16,7 +16,8 @@ skips DXF-Import entirely.
 
 ## Quick start
 
-Python 3.8+, standard library only. Nothing to install.
+Python 3.8+, standard library only. Nothing to install (the order check's
+3D view wants `pip install mapbox-earcut`).
 
 ```bash
 python Tools/dxf2mpr.py part.dxf
@@ -127,11 +128,29 @@ Two small components round it out: `Tools/gh_brep2holes.py` returns the
 outline of every cut in a solid as curves, with their depths, and
 `Tools/gh_takebycount.py` reads one list as counts over another.
 
+## Checking an order
+
+Before an order goes to the saw, `Tools/check_order.py` holds its three
+sources against each other: the Excel cut lists (`Detaliere\`), the MPR
+programs (`Gaurire\`) and the 3D model (`3d_model\*.dxf`, read without
+Rhino). Sizes, counts, bores, coaxial fittings, grooves and edge banding
+must agree; the findings come out in Russian, for the shop.
+
+```bash
+python Tools/check_order.py C:\orders\1863-A
+```
+
+On a shop PC the desktop shortcut "Проверка заказа" (made once by
+`Tools/make_desktop_shortcut.ps1`) opens the same check in the browser, with
+the model in 3D, its banded edges, and an exploded assembly scheme per
+module and drawer that exports to PDF.
+
 ## Documentation
 
 | File | Contents |
 | --- | --- |
 | [Tools/README.md](Tools/README.md) | Full usage, mapping tables, orientation rules, options, limits |
+| [Docs/order-check-pipeline.md](Docs/order-check-pipeline.md) | The order check: sources, rules, the browser page (in Russian) |
 | [MANIFEST.md](MANIFEST.md) | What every folder and file in this repository is |
 | [CHANGELOG.md](CHANGELOG.md) | Change history |
 
