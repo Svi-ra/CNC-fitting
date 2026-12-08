@@ -282,10 +282,26 @@ def _dot(a, b): return sum(a[i] * b[i] for i in range(3))
 def _len(a): return math.sqrt(_dot(a, a))
 
 
-def stem(s):
-    s = re.sub(r"-\d+$", "", (s or "").strip())
-    s = unicodedata.normalize("NFC", s).replace("ţ", "ț").replace("ş", "ș")
+def norm_name(s):
+    s = unicodedata.normalize("NFC", (s or "").strip()).replace("ţ", "ț").replace("ş", "ș")
     return s.lower()
+
+
+def stem(s):
+    """A body's ID without its copy number: "fund mod-1-0" -> "fund mod-1"."""
+    return norm_name(re.sub(r"-\d+$", "", (s or "").strip()))
+
+
+def same_panel(p, name):
+    """Is this body the cut-list panel `name` (normalised)? Its ObjectName
+    says so outright. Without one, the ID is the panel name plus a copy
+    number, and the name itself may end in a number too ("fund mod-1"), so
+    only the ID loses its last "-N"; a name that came with a copy number of
+    its own still matches without it."""
+    if p.get("name"):
+        return norm_name(p["name"]) == name
+    s = stem(p["id"])
+    return s == name or s == stem(name)
 
 
 def bodies(data):
@@ -319,6 +335,7 @@ def bodies(data):
                           "thru": vert and abs(depth - dims[tax]) < 0.05})
         u = o.get("user", {})
         parts.append({"i": i, "layer": o.get("layer"), "id": u.get("ID") or o.get("name") or "",
+                      "name": (u.get("ObjectName") or "").strip(),
                       "band": u.get("Banding"), "btype": u.get("BandType"), "open": u.get("OpenType"), "plane": body_plane(u),
                       "solid": o.get("solid"), "mesh": o.get("mesh"), "bb": bb, "dims": dims, "tax": tax,
                       "t": dims[tax], "size": sorted(dims)[1:], "holes": holes})
@@ -1048,11 +1065,10 @@ def groove_in_program(host, box, path):
         y0, y1 = sorted(((box[ay] - lo[ay]), (box[ay + 3] - lo[ay])) if sy > 0
                         else ((hi[ay] - box[ay + 3]), (hi[ay] - box[ay])))
         hits.append(any(_in_groove(g, x0, x1, y0, y1, depth) for g in grooves))
-    if all(hits):
-        return True
-    if not any(hits):
-        return False
-    return None     # the bores fit more than one way and the ways disagree
+    # The bores fit every pose in `poses` equally well -- a piece drilled the
+    # same both ways round -- so the groove is what tells which way it goes:
+    # if it lies in the program's groove in any of them, that is the way.
+    return any(hits)
 
 
 def check_grooves(grooves, assigned, programs):
@@ -1115,12 +1131,11 @@ def check_self(parts, grooves=None):
                                                      "materialul „%s” are grosimi diferite: %s mm",
                                                      "material \"%s\" has different thicknesses: %s mm",
                                                      layer, ", ".join("%g" % t for t in sorted(ts)))))
-    ids = collections.Counter(p["id"] for p in parts if p["id"])
-    for i, n in ids.items():
-        if n > 1:
-            out.append(finding("info", "attr", M("ID «%s» стоит на %d телах — по нему нельзя указать одно тело",
-                                                 "ID-ul „%s” e pe %d corpuri — nu poate indica un singur corp",
-                                                 "ID \"%s\" is on %d bodies — it cannot point at one body", i, n)))
+    # One ID on several bodies is not reported: the copy number restarts in
+    # every module ("fațada-0" in each), and neither the ID nor ObjectName
+    # ("fațada") says which module a body is in. Nothing here leans on an ID
+    # being unique -- bodies are matched by name, layer, size and bores, and
+    # findings point at bodies.
     for a in parts:
         for b in parts:
             if b["i"] <= a["i"]:
@@ -1203,10 +1218,10 @@ def check_against(parts, lines, programs):
     groups = collections.defaultdict(list)
     for l in lines:
         size = sorted([CB._num(l["L"]) or 0, CB._num(l["W"]) or 0])
-        groups[(l["material"], stem(l["name"]), tuple(size))].append(l)
+        groups[(l["material"], norm_name(l["name"]), tuple(size))].append(l)
     for key, ls in groups.items():
         mat, name, size = key
-        cand = [p for p in parts if p["layer"] == mat and stem(p["id"]) == name
+        cand = [p for p in parts if p["layer"] == mat and same_panel(p, name)
                 and [round(x, 1) for x in p["size"]] == [round(x, 1) for x in size]]
         want = sum(int(CB._num(l["qty"]) or 0) for l in ls)
         if len(ls) == 1:

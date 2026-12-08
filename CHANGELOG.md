@@ -9,6 +9,35 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.34.0] — 2026-12-08
+
+### Changed
+
+- **`gh_brep2mpr.py` lays a piece short side on X for its grooves.** A
+  piece whose grooves would all run across the saw with its long side on X
+  (a top 560 × 521 with its back-panel groove along the 521) now goes short
+  side on X, so the saw runs along them; before, the groove was left out of
+  the program. Only when every groove gains by it; INFO says so, and the
+  file name and cut list still read grain-wise first. `GROOVE_TURN = False`
+  keeps the long side on X for every piece.
+- **`check_model.py` matches the cut list by `ObjectName`** when the body
+  carries it, and only otherwise by the ID less its copy number.
+- **One ID on several bodies is no longer reported.** The copy number
+  restarts in every module (`fațada-0` in each), and neither the ID nor
+  `ObjectName` says which module a body is in; nothing in the check needs an
+  ID to be unique.
+
+### Fixed
+
+- **A panel name ending in a number lost it.** The copy number was cut off
+  the cut-list name as well as the body's ID, so `fund mod-1` read as
+  `fund mod` while the body `fund mod-1-0` read as `fund mod-1`: on order
+  1863-i every cabinet part came out missing from the model and from the cut
+  list, 22 errors.
+- **A groove in a piece drilled the same both ways round went unchecked.**
+  When the bores fit the program on the body two ways, the groove now says
+  which: it is checked in whichever pose it fits.
+
 ## [0.33.0] — 2026-12-07
 
 ### Added

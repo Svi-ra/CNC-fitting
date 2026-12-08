@@ -46,7 +46,9 @@ reported in INFO rather than corrected. **Sizes are read as millimetres**:
 the Rhino document is never consulted, so its units are not checked either.
 
     - the world bounding box gives the panel size
-    - the long side of the part is turned to X (LONG_X)
+    - the long side of the part is turned to X (LONG_X) -- unless its
+      grooves would then run across the saw, when the short side goes on X
+      instead (GROOVE_TURN)
     - cylindrical faces become drillings, classified by where they break out:
         along Z, open at the top      -> <102 \BohrVert\
           (dead-end: BM="LS" Slow-fast to depth, marks included;
@@ -81,7 +83,8 @@ out as more than one program (see MACHINE below):
       GROOVE_MIN_Y (50 mm) from it is sawn with the piece turned the other
       way round, where it sits as far from the top edge instead.
 
-The piece always lies with its long side on X, but four ways round: face up
+The piece lies with its long side on X (its short side, when only that
+puts its grooves along the saw -- GROOVE_TURN), and four ways round: face up
 (B) or **turned over about the X axis** (F), and either of them **turned end
 for end** -- 180 deg in its own plane. The letter is the side the operator
 sees: the tools work the face that is up, so the operator faces the other
@@ -385,6 +388,13 @@ GROOVE = True             # detect grooves at all
 SAW_KERF = 4.0            # blade thickness, mm
 SAW_ALONG = "X"           # directions the saw can run: "X", "Y" or "XY"
 GROOVE_MAX_WIDTH = 40.0   # wider flat cavities are pockets, not grooves
+
+# A piece whose grooves all run along its long side's neighbour -- across
+# the saw once the long side is on X -- is laid the other way round: short
+# side on X, so the saw runs along them. Only when every groove gains by it;
+# a piece with grooves both ways keeps its long side on X. False keeps
+# LONG_X for every piece, and such grooves are left out as before.
+GROOVE_TURN = True
 
 # The gripper holds the piece along its lower edge (Y = 0), so a groove too
 # close to it is better sawn with the piece the other way round. A groove
@@ -696,6 +706,7 @@ class Part(object):
     def __init__(self):
         self.lx = self.ly = self.lz = 0.0
         self.turned = False         # turned end for end on the machine
+        self.across = False         # short side on X, for its grooves
         self.macros = []            # (id, name, [(key, value), ...])
         self.contour = None         # [(kind, [(param, value), ...]), ...]
         self.bands = []             # banded edges in this setup, BAND_MARKS keys
@@ -1147,8 +1158,9 @@ def _apply(fn, corners, holes, planars):
     return corners
 
 
-def place(corners, holes, planars, notes, inner=None):
+def place(corners, holes, planars, notes, inner=None, across=False):
     """Long side along X, part sitting on the zero point, face up as modelled.
+    `across` lays it the other way, short side along X -- see GROOVE_TURN.
 
     Which face ends up on top, and which end of the piece is where -- and so
     which edge is the top edge -- is left to the setup planner below. That is
@@ -1163,12 +1175,14 @@ def place(corners, holes, planars, notes, inner=None):
     turned = False
     if LONG_X:
         x0, y0, _z0, x1, y1, _z1 = _bbox(corners, holes)
-        if (x1 - x0) < (y1 - y0) - GEO_TOL:
+        long_y = (x1 - x0) < (y1 - y0) - GEO_TOL
+        if long_y != bool(across):
             corners = _apply(rot_z90, corners, holes, planars)
             _apply(rot_z90, [], [], inner)
             turned = True
-            notes.append("turned 90 deg so the long side runs along X - the "
-                         "top and lower edges follow the turn")
+            if not across:
+                notes.append("turned 90 deg so the long side runs along X - "
+                             "the top and lower edges follow the turn")
 
     x0, y0, z0, _x1, _y1, _z1 = _bbox(corners, holes)
     if abs(x0) > GEO_TOL or abs(y0) > GEO_TOL or abs(z0) > GEO_TOL:
@@ -1610,6 +1624,22 @@ def find_grooves(planars, lz, notes, lx=None, ly=None):
 
         out.append(Groove((x0, y0, z), (x1, y1, z), normal))
     return out
+
+
+def grooves_across(grooves):
+    """Would these grooves rather have the piece turned 90 deg? True when
+    some run in a direction the saw cannot, and none in one it can -- turning
+    swaps X and Y for every one of them. See GROOVE_TURN."""
+    good = bad = 0
+    for g in grooves:
+        w, h = g.hi[0] - g.lo[0], g.hi[1] - g.lo[1]
+        if abs(w - h) <= GEO_TOL or min(w, h) > GROOVE_MAX_WIDTH:
+            continue                    # a pocket either way
+        if ("X" if h < w else "Y") in SAW_ALONG:
+            good += 1
+        else:
+            bad += 1
+    return bad > 0 and good == 0
 
 
 def groove_feature(g, lx, ly, lz):
@@ -2604,18 +2634,36 @@ def brep_to_setups(brep, bands=None, notes=None, mats=None):
     if brep is None or not brep.IsValid:
         raise ValueError("invalid Brep")
 
-    corners, holes, planars, inner = read_brep(brep, notes)
-    corners, to_world, quarter = place(corners, holes, planars, notes, inner)
+    start = list(notes)
 
-    x0, y0, z0, x1, y1, z1 = _bbox(corners, holes)
-    lx, ly = x1 - x0, y1 - y0
-    lz = (z1 - z0) if THICKNESS is None else THICKNESS
+    def lay(across):
+        notes[:] = start
+        corners, holes, planars, inner = read_brep(brep, notes)
+        corners, to_world, quarter = place(corners, holes, planars, notes,
+                                           inner, across)
+        x0, y0, z0, x1, y1, z1 = _bbox(corners, holes)
+        lx, ly = x1 - x0, y1 - y0
+        lz = (z1 - z0) if THICKNESS is None else THICKNESS
+        grooves = find_grooves(planars, lz, notes, lx, ly) if GROOVE else []
+        return (corners, holes, planars, inner, to_world, quarter,
+                (x0, y0, z0, x1, y1, z1), lx, ly, lz, grooves)
+
+    laid = lay(False)
+    across = False
+    if GROOVE_TURN and LONG_X and grooves_across(laid[-1]):
+        across = True
+        laid = lay(True)
+        notes.append("short side laid along X - with the long side on X "
+                     "the groove%s would run across the saw%s"
+                     % ("" if len(laid[-1]) == 1 else "s",
+                        "; turned 90 deg, the top and lower edges follow "
+                        "the turn" if laid[5] else ""))
+    (corners, holes, planars, inner, to_world, quarter,
+     (x0, y0, z0, x1, y1, z1), lx, ly, lz, grooves) = laid
     if lx < 1.0 or ly < 1.0 or lz < 0.5:
         raise ValueError("implausible part size %s x %s x %s mm"
                          % (fnum(lx), fnum(ly), fnum(lz)))
     check_flat(lx, ly, lz, notes)
-
-    grooves = find_grooves(planars, lz, notes, lx, ly) if GROOVE else []
     pockets = find_pockets(planars, inner, lx, ly, lz, notes)
     # Measured on the solid as it is, so the real thickness, not THICKNESS.
     grip = grip_for(brep, to_world, lx, ly, z1 - z0, holes, notes)
@@ -2626,6 +2674,7 @@ def brep_to_setups(brep, bands=None, notes=None, mats=None):
         part = Part()
         part.lx, part.ly, part.lz = lx, ly, lz
         part.turned = turned
+        part.across = across
         part.notes = notes
         part.bands = band_edges(bands, quarter, mark, turned)
         part.band_mats = band_mat_edges(mats, quarter, mark, turned)
@@ -3344,6 +3393,10 @@ for g, members in enumerate(groups):
         MAP.Add(entries[i][11], GH_Path(g))
     try:
         setups = brep_to_setups(brep, entry[7], entry[8], entry[10])
+        # along_grain is read against the long side; a piece laid short
+        # side on X for its grooves has the grain the other way round on X.
+        if setups[0][1].across:
+            along_grain = not along_grain
         for mark, part in setups:
             name = file_name(ident, part, mark, qty, along_grain)
             if name in taken:

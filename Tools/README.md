@@ -193,7 +193,9 @@ Two constraints follow from it:
   like the vertical array. It cuts pockets and routes shaped outlines — see
   [Pockets](#pockets) and [Shaped outlines](#shaped-outlines-are-routed).
 
-The piece always lies with its long side on X, but **four ways round**:
+The piece lies with its long side on X — or its short side, when only that
+puts its grooves along the saw (see [Grooves](#grooves)) — and **four ways
+round**:
 
 | Placement | What it does to the piece | Edges |
 | --- | --- | --- |
@@ -364,6 +366,7 @@ GROOVE = True             # detect grooves at all
 SAW_KERF = 4.0            # blade thickness, mm
 SAW_ALONG = "X"           # directions the saw can run: "X", "Y" or "XY"
 GROOVE_MAX_WIDTH = 40.0   # wider flat cavities are pockets, not grooves
+GROOVE_TURN = True        # short side on X when the grooves need it
 GROOVE_MIN_Y = 50.0       # keep grooves this far from the lower edge, mm
 GROOVE_RK = "WRKR"        # which side of the programmed edge the groove lies
 GROOVE_RK_KERF = "NoWRK"  # one blade wide: sawn down its centre line
@@ -373,6 +376,15 @@ A groove is rejected and reported if it runs a direction the saw cannot, is
 narrower than the blade, or is wider than `GROOVE_MAX_WIDTH` — that is where
 a groove stops being a groove and starts being a pocket. Wider than the blade
 but under that limit is fine: woodWOP makes it in several passes.
+
+**A piece is laid short side on X for its grooves.** The saw runs along X,
+so a groove along the short side of a piece laid long side on X cannot be
+cut — a top 560 × 521 with its back-panel groove along the 521, say. When
+every groove of a piece runs that way, the piece goes short side on X
+instead (`LA` 521, `BR` 560) and `INFO` says so; the file name and the cut
+list still read grain-wise first. A piece with grooves both ways keeps its
+long side on X, and the ones across the saw are reported and left out.
+`GROOVE_TURN = False` keeps the long side on X for every piece.
 
 Grooves go through the same setup planner as bores. `<109 Nuten>` saws from
 the top face and carries no Z reference, and MPR 4.x has **no below-table
