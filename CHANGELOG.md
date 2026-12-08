@@ -9,6 +9,35 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.35.0] — 2026-12-08
+
+### Added
+
+- **Section planes in the order-check 3D view.** **Сечения** opens a strip
+  with one plane per model axis (X, Y, Z), each switched on by itself and
+  with its own side to hide (≤ / ≥); all three can be on at once. The
+  position is in model millimetres; a live plane is outlined dashed, and
+  picking ignores what it hides. The strip is hidden in the assembly scheme.
+- **The camera snaps to an axis view.** Rotating within about 6° of front,
+  back, left, right, top or bottom sets the view square; pulling further
+  lets go. It works in the 3D view and in every scheme window, and top and
+  bottom are now reachable exactly.
+
+### Changed
+
+- **Banding is checked within its module.** A banded edge is reported as
+  closed (`bandclosed`) only when bodies of its own module cover it; the
+  module is `mod-N` in the ID or `ObjectName`, and a body without one
+  (front, drawer part) counts for any module. On 1863-y four warnings
+  against the neighbouring module's top and bottom went away.
+- **Romanian name of the assembly scheme** is „Schița de asamblare“, in the
+  page, the PDF title and its file name.
+
+### Removed
+
+- **The view buttons** (Изо, Спереди, Сверху, Сбоку) — the snapping camera
+  replaces them; double-click still frames everything.
+
 ## [0.34.0] — 2026-12-08
 
 ### Changed

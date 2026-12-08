@@ -149,6 +149,15 @@ html, body { height: 100%; }
 .vhelpbtn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
   cursor: help; font-weight: 700; font-size: 13px; padding: 0; }
 .cv { position: relative; flex: 1 1 auto; min-height: 0; background: var(--bg); }
+.clipbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 6px 12px; border-bottom: 1px solid var(--line);
+  font-size: 12px; color: var(--muted); background: var(--panel); }
+.viewer:has(.scheme:not(.hidden)) .clipbar { display: none; }
+.clipbar .cpl { display: inline-flex; align-items: center; gap: 6px; }
+.clipbar label { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.clipbar input[type=range] { width: 110px; }
+.clipbar .cnum { width: 64px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; }
+.clipbar .cdir { min-width: 28px; padding: 2px 6px; font-weight: 700; }
+.clipbar .cpl.off input[type=range], .clipbar .cpl.off .cnum, .clipbar .cpl.off .cdir, .clipbar .cpl.off > span { opacity: 0.45; }
 .splitter { flex: none; width: 10px; margin: 0 -5px; cursor: col-resize; display: grid; place-items: center; touch-action: none; }
 .splitter::before { content: ""; width: 4px; height: 48px; border-radius: 99px; background: var(--line); }
 .splitter:hover::before, .splitter.drag::before { background: var(--accent); }
@@ -220,8 +229,7 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
 .schbar .seg { display: inline-flex; }
 .schbar .seg .btn { border-radius: 0; }
 .schbar .seg .btn:first-child { border-radius: 6px 0 0 6px; }
-.schbar .seg .btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
-.schleg { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.schbar .seg .btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }.schleg { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
 .schleg span { display: inline-flex; align-items: center; gap: 5px; }
 .schgrid { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px; display: grid; gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); grid-auto-rows: max-content; align-content: start; overscroll-behavior: contain; }
@@ -308,14 +316,16 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
         <div class="vhead">
           <b>3D-модель</b>
           <div class="vlayers" id="vlayers" role="group" aria-label="Слои"></div>
-          <button class="btn small" data-view="iso" title="Изометрия">Изо</button>
-          <button class="btn small" data-view="front" title="Вид спереди">Спереди</button>
-          <button class="btn small" data-view="top" title="Вид сверху">Сверху</button>
-          <button class="btn small" data-view="side" title="Вид сбоку">Сбоку</button>
+          <button class="btn small" id="clipBtn" aria-pressed="false" title="Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу">Сечения</button>
           <button class="btn small" id="schemeBtn" aria-pressed="false" title="Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне">Схема сборки</button>
-          <button class="vhelpbtn" type="button" aria-label="Как управлять видом" title="Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать, правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.">?</button>
+          <button class="vhelpbtn" type="button" aria-label="Как управлять видом" title="Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать (у осевого вида — спереди, сбоку, сверху — камера притягивается к нему), правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.">?</button>
         </div>
         <div class="vnote hidden" id="vnote">Упрощённый вид: габариты тел, без отверстий — модель прочитана без сеток (нет mapbox-earcut). «Перечитать модель» после его установки покажет точную геометрию.</div>
+        <div class="clipbar hidden" id="clipbar">
+          <span class="cpl" data-ax="0"><label title="Включить или выключить плоскость"><input type="checkbox"> X</label><button class="btn small cdir" type="button" title="Что остаётся: ≤ — часть до плоскости, ≥ — часть за ней; клик — сменить сторону">≤</button><input type="range" step="1" title="Положение плоскости, мм (координата модели)"><input type="number" class="cnum" step="1" title="Положение плоскости, мм (координата модели)"><span>мм</span></span>
+          <span class="cpl" data-ax="1"><label title="Включить или выключить плоскость"><input type="checkbox"> Y</label><button class="btn small cdir" type="button" title="Что остаётся: ≤ — часть до плоскости, ≥ — часть за ней; клик — сменить сторону">≤</button><input type="range" step="1" title="Положение плоскости, мм (координата модели)"><input type="number" class="cnum" step="1" title="Положение плоскости, мм (координата модели)"><span>мм</span></span>
+          <span class="cpl" data-ax="2"><label title="Включить или выключить плоскость"><input type="checkbox"> Z</label><button class="btn small cdir" type="button" title="Что остаётся: ≤ — часть до плоскости, ≥ — часть за ней; клик — сменить сторону">≤</button><input type="range" step="1" title="Положение плоскости, мм (координата модели)"><input type="number" class="cnum" step="1" title="Положение плоскости, мм (координата модели)"><span>мм</span></span>
+        </div>
         <div class="cv" id="cv"><canvas id="gl"></canvas><div class="tip hidden" id="tip"></div>
           <div class="scheme hidden" id="scheme">
             <div class="schbar">
@@ -387,26 +397,26 @@ const TR = {
     "Проверить снова": "Verifică din nou",
     "3D-модель": "Model 3D",
     "Слои": "Straturi",
-    "Изометрия": "Izometric",
-    "Изо": "Izo",
-    "Вид спереди": "Vedere din față",
-    "Спереди": "Față",
-    "Вид сверху": "Vedere de sus",
-    "Сверху": "Sus",
-    "Вид сбоку": "Vedere laterală",
-    "Сбоку": "Lateral",
     "Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне":
-      "Schema de asamblare: piesele depărtate, numerotate ca în programele de găurire și colorate după material; corpul fiecărui modul (mod-1, mod-2 …) și fiecare sertar în fereastra sa",
-    "Схема сборки": "Schemă de asamblare",
+      "Schița de asamblare: piesele depărtate, numerotate ca în programele de găurire și colorate după material; corpul fiecărui modul (mod-1, mod-2 …) și fiecare sertar în fereastra sa",
+    "Схема сборки": "Schița de asamblare",
+    "Сечения": "Secțiuni",
+    "Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу":
+      "Plane de secțiune pe X, Y și Z: taie o parte din model ca să se vadă înăuntru; se pot porni mai multe deodată",
+    "Включить или выключить плоскость": "Pornește sau oprește planul",
+    "Что остаётся: ≤ — часть до плоскости, ≥ — часть за ней; клик — сменить сторону":
+      "Ce rămâne: ≤ — partea până la plan, ≥ — partea de după el; clic — schimbă partea",
+    "Положение плоскости, мм (координата модели)": "Poziția planului, mm (coordonata modelului)",
+    "мм": "mm",
     "Как управлять видом": "Cum se controlează vederea",
-    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать, правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
-      "Clic pe o piesă — la observațiile ei. Strat: clic — ascunde sau arată, dublu clic — doar acesta. „Canturi” — arată sau ascunde canturile. Butonul stâng — rotește, dreptul sau Shift — deplasează, rotița — zoom, dublu clic — arată tot. Bara de sub vedere îi schimbă înălțimea.",
+    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать (у осевого вида — спереди, сбоку, сверху — камера притягивается к нему), правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
+      "Clic pe o piesă — la observațiile ei. Strat: clic — ascunde sau arată, dublu clic — doar acesta. „Canturi” — arată sau ascunde canturile. Butonul stâng — rotește (lângă o vedere pe axă — din față, lateral, de sus — camera se aliniază la ea), dreptul sau Shift — deplasează, rotița — zoom, dublu clic — arată tot. Bara de sub vedere îi schimbă înălțimea.",
     "Упрощённый вид: габариты тел, без отверстий — модель прочитана без сеток (нет mapbox-earcut). «Перечитать модель» после его установки покажет точную геометрию.":
       "Vedere simplificată: gabaritele corpurilor, fără găuri — modelul a fost citit fără rețele (lipsește mapbox-earcut). După instalare, „Recitește modelul” arată geometria exactă.",
     "Насколько далеко разнесены детали": "Cât de depărtate sunt piesele",
     "Разнос": "Depărtare",
     "окно: тянуть — вращать, колесо — листать окна, двойной клик — сброс": "fereastră: trage — rotește, rotița — derulează ferestrele, dublu clic — resetare",
-    "Сохранить схему в PDF: окно на страницу A4, с подписями и списком деталей": "Salvează schema în PDF: o fereastră pe pagină A4, cu etichete și lista pieselor",
+    "Сохранить схему в PDF: окно на страницу A4, с подписями и списком деталей": "Salvează schița în PDF: o fereastră pe pagină A4, cu etichete și lista pieselor",
     "Вид окон: в цветах материалов или технический чертёж — контур, видимые рёбра и невидимые пунктиром":
       "Vederea ferestrelor: în culorile materialelor sau desen tehnic — contur, muchii vizibile și cele ascunse punctat",
     "Цвет": "Culoare",
@@ -450,11 +460,11 @@ const TR = {
     "Ошибка": "Eroare",
     "Предупреждение": "Avertisment",
     // script
-    "- схема сборки.pdf": "- schema de asamblare.pdf",
+    "- схема сборки.pdf": "- schița de asamblare.pdf",
     "· кромка": "· cant",
     "· проверено": "· verificat",
     "· прочитана:": "· citit:",
-    "· схема сборки ·": "· schemă de asamblare ·",
+    "· схема сборки ·": "· schița de asamblare ·",
     "в модели не найдена": "nu a fost găsită în model",
     "из": "din",
     "кромки на торцах деталей": "canturile pe muchiile pieselor",
@@ -581,20 +591,20 @@ const TR = {
     "Проверить снова": "Check again",
     "3D-модель": "3D model",
     "Слои": "Layers",
-    "Изометрия": "Isometric",
-    "Изо": "Iso",
-    "Вид спереди": "Front view",
-    "Спереди": "Front",
-    "Вид сверху": "Top view",
-    "Сверху": "Top",
-    "Вид сбоку": "Side view",
-    "Сбоку": "Side",
     "Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне":
       "Assembly scheme: the parts exploded, labelled with their drilling-program numbers and coloured by material; each module's carcass (mod-1, mod-2 …) and each drawer in a window of its own",
     "Схема сборки": "Assembly scheme",
+    "Сечения": "Sections",
+    "Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу":
+      "Section planes across X, Y and Z: cut part of the model away to look inside; several can be on at once",
+    "Включить или выключить плоскость": "Turn the plane on or off",
+    "Что остаётся: ≤ — часть до плоскости, ≥ — часть за ней; клик — сменить сторону":
+      "What stays: ≤ — the part up to the plane, ≥ — the part beyond it; click — switch sides",
+    "Положение плоскости, мм (координата модели)": "Plane position, mm (model coordinate)",
+    "мм": "mm",
     "Как управлять видом": "How to move the view",
-    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать, правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
-      "Click a part — go to its findings. Layer: click — hide or show, double click — that layer only. \"Banding\" — show or hide the banded edges. Left button — rotate, right button or Shift — pan, wheel — zoom, double click — show all. The bar under the view changes its height.",
+    "Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать (у осевого вида — спереди, сбоку, сверху — камера притягивается к нему), правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.":
+      "Click a part — go to its findings. Layer: click — hide or show, double click — that layer only. \"Banding\" — show or hide the banded edges. Left button — rotate (near an axis view — front, side, top — the camera snaps to it), right button or Shift — pan, wheel — zoom, double click — show all. The bar under the view changes its height.",
     "Упрощённый вид: габариты тел, без отверстий — модель прочитана без сеток (нет mapbox-earcut). «Перечитать модель» после его установки покажет точную геометрию.":
       "Simplified view: the bodies' boxes, no bores — the model was read without meshes (mapbox-earcut is missing). Once it is installed, \"Re-read model\" shows the exact geometry.",
     "Насколько далеко разнесены детали": "How far apart the parts are drawn",
@@ -1117,7 +1127,7 @@ function setSeg(id, attr, val) { document.querySelectorAll("#" + id + " button")
 const V = (() => {
   const cv = $("gl"), tip = $("tip");
   let gl = null, prog = null, pickFb = null, pickTex = null, pickDepth = null, pickW = 0, pickH = 0;
-  let triBuf = null, nrmBuf = null, edgeBuf = null, bandBuf = null, bandNrm = null;
+  let triBuf = null, nrmBuf = null, edgeBuf = null, bandBuf = null, bandNrm = null, planeBuf = null;
   let bands = [];             // {i, k0, n, sure, q}: banding strips, as triangles in bandBuf; q: the 4 corners, m
   let showBands = true;
   try { showBands = localStorage.getItem("showBands") !== "0"; } catch (e) {}
@@ -1175,11 +1185,15 @@ const V = (() => {
   }
 
   // ---- GL setup
+  // w: the point in model space (GL metres), for the section planes: cp[k]
+  // = (n, d) cuts away what lies where dot(n, w) + d > 0; (0, 0, 0, -1) is off
   const VS = "attribute vec3 p; attribute vec3 n; uniform mat4 mvp; uniform mat4 view; uniform float lit;" +
-    "varying float l; void main(){ gl_Position = mvp * vec4(p, 1.0);" +
+    "varying float l; varying vec3 w; void main(){ gl_Position = mvp * vec4(p, 1.0); w = p;" +
     " vec3 nn = normalize((view * vec4(n, 0.0)).xyz); vec3 L = normalize(vec3(0.35, 0.55, 1.0));" +
     " l = mix(1.0, 0.42 + 0.58 * abs(dot(nn, L)), lit); }";
-  const FS = "precision mediump float; uniform vec4 c; uniform float st; varying float l; void main(){" +
+  const FS = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+    "uniform vec4 c; uniform float st; uniform vec4 cp[3]; varying float l; varying vec3 w; void main(){" +
+    " for (int k = 0; k < 3; k++) { if (dot(cp[k].xyz, w) + cp[k].w > 0.0) discard; }" +
     " if (st > 0.5 && mod(gl_FragCoord.x + gl_FragCoord.y, 8.0) < 4.0) discard; gl_FragColor = vec4(c.rgb * l, c.a); }";
   function initGl() {
     gl = cv.getContext("webgl", { antialias: true, alpha: false });
@@ -1190,9 +1204,9 @@ const V = (() => {
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
     gl.bindAttribLocation(prog, 0, "p"); gl.bindAttribLocation(prog, 1, "n");
     gl.linkProgram(prog);
-    prog.u = {}; ["mvp", "view", "lit", "c", "st"].forEach((k) => prog.u[k] = gl.getUniformLocation(prog, k));
+    prog.u = {}; ["mvp", "view", "lit", "c", "st", "cp"].forEach((k) => prog.u[k] = gl.getUniformLocation(prog, k));
     triBuf = gl.createBuffer(); nrmBuf = gl.createBuffer(); edgeBuf = gl.createBuffer();
-    bandBuf = gl.createBuffer(); bandNrm = gl.createBuffer();
+    bandBuf = gl.createBuffer(); bandNrm = gl.createBuffer(); planeBuf = gl.createBuffer();
     return true;
   }
 
@@ -1339,7 +1353,7 @@ const V = (() => {
     gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(colors.bg[0], colors.bg[1], colors.bg[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(prog);
+    gl.useProgram(prog); setClip(true);
     const m = matrices();
     gl.uniformMatrix4fv(prog.u.mvp, false, m.mvp); gl.uniformMatrix4fv(prog.u.view, false, m.view);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -1372,7 +1386,73 @@ const V = (() => {
         gl.uniform4f(prog.u.c, c[0], c[1], c[2], 0.8); gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
       gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
+    drawPlanes();
   }
+
+  // ---- section planes: one across each model axis, X, Y and Z, any of them
+  //   on at once; each keeps the part up to it (≤) or beyond it (≥). Model
+  //   mm -> GL metres: X -> x, Y -> -z, Z -> y. They act only while the bar
+  //   is open, and never in the assembly scheme.
+  const CLIP = { on: false, p: [0, 1, 2].map(() => ({ en: false, v: 0, keep: -1 })) };
+  const CAX = [[0, 1], [2, -1], [1, 1]];            // model axis -> [GL axis, sign]
+  function clipRange(a) {
+    const [g, s] = CAX[a], x = s * lo[g] * 1000, y = s * hi[g] * 1000;
+    return [Math.floor(Math.min(x, y)), Math.ceil(Math.max(x, y))];
+  }
+  const clipLive = () => CLIP.on && !SCH.on && CLIP.p.some((q) => q.en);
+  function setClip(on) {
+    const u = [];
+    CLIP.p.forEach((q, a) => {
+      if (!(on && CLIP.on && q.en)) { u.push(0, 0, 0, -1); return; }
+      const [g, s] = CAX[a], k = q.keep < 0 ? 1 : -1, n = [0, 0, 0];
+      n[g] = s * k; u.push(n[0], n[1], n[2], -k * q.v / 1000 - 1e-5);
+    });
+    gl.uniform4fv(prog.u.cp, u);
+  }
+  // each plane's outline, dashed, over the whole model box, seen through the parts
+  function drawPlanes() {
+    if (!clipLive()) return;
+    const P = [], pad = 0.03 * Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    CLIP.p.forEach((q, a) => { if (!q.en) return;
+      const [g, s] = CAX[a], [u, w] = [0, 1, 2].filter((k) => k !== g);
+      const cs = [[lo[u] - pad, lo[w] - pad], [hi[u] + pad, lo[w] - pad], [hi[u] + pad, hi[w] + pad], [lo[u] - pad, hi[w] + pad]]
+        .map(([x, y]) => { const p = [0, 0, 0]; p[g] = s * q.v / 1000; p[u] = x; p[w] = y; return p; });
+      for (let k = 0; k < 4; k++) P.push(...cs[k], ...cs[(k + 1) % 4]);
+    });
+    setClip(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, planeBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(1); gl.vertexAttrib3f(1, 0, 0, 1); gl.uniform1f(prog.u.lit, 0);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(prog.u.st, 1); const c = colors.accent; gl.uniform4f(prog.u.c, c[0], c[1], c[2], 0.85);
+    gl.drawArrays(gl.LINES, 0, P.length / 3);
+    gl.uniform1f(prog.u.st, 0); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  }
+  // the bar: a checkbox, a side (≤ / ≥), a slider and the position in mm per axis
+  function clipSync(reset) {
+    $("clipbar").classList.toggle("hidden", !CLIP.on);
+    $("clipBtn").setAttribute("aria-pressed", String(CLIP.on));
+    document.querySelectorAll("#clipbar .cpl").forEach((row) => {
+      const a = +row.dataset.ax, q = CLIP.p[a], [mn, mx] = clipRange(a);
+      if (reset || q.v < mn || q.v > mx) q.v = Math.round((mn + mx) / 2);
+      const r = row.querySelector("input[type=range]"), n = row.querySelector(".cnum");
+      r.min = n.min = mn; r.max = n.max = mx; r.value = n.value = q.v;
+      row.querySelector("input[type=checkbox]").checked = q.en;
+      row.querySelector(".cdir").textContent = q.keep < 0 ? "≤" : "≥";
+      row.classList.toggle("off", !q.en);
+    });
+  }
+  $("clipBtn").onclick = () => { CLIP.on = !CLIP.on; clipSync(); hover = -1; hideTip(); draw(); };
+  document.querySelectorAll("#clipbar .cpl").forEach((row) => {
+    const q = CLIP.p[+row.dataset.ax], r = row.querySelector("input[type=range]"), n = row.querySelector(".cnum");
+    const set = (v, src) => { const [mn, mx] = [+r.min, +r.max]; q.v = Math.max(mn, Math.min(mx, Math.round(+v || 0)));
+      if (src !== r) r.value = q.v; if (src !== n) n.value = q.v; if (!q.en) { q.en = true; clipSync(); } draw(); };
+    row.querySelector("input[type=checkbox]").onchange = (e) => { q.en = e.target.checked; clipSync(); hover = -1; draw(); };
+    row.querySelector(".cdir").onclick = () => { q.keep = -q.keep; if (!q.en) q.en = true; clipSync(); draw(); };
+    r.oninput = () => set(r.value, r);
+    n.onchange = () => set(n.value, null);
+    n.onkeydown = (e) => { if (e.key === "Enter") set(n.value, null); };
+  });
 
   // ---- picking: each body drawn in its own flat colour, one pixel read back
   function pick(x, y) {
@@ -1393,7 +1473,7 @@ const V = (() => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, pickFb);
     gl.viewport(0, 0, pickW, pickH);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(prog);
+    gl.useProgram(prog); setClip(true);     // a part cut away is not picked
     const m = matrices();
     gl.uniformMatrix4fv(prog.u.mvp, false, m.mvp); gl.uniformMatrix4fv(prog.u.view, false, m.view);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
@@ -1410,7 +1490,24 @@ const V = (() => {
   }
 
   // ---- camera
-  const VIEWS = { iso: [0.6, 0.42], front: [0, 0], top: [0, Math.PI / 2 - 0.001], side: [Math.PI / 2, 0] };
+  const VIEWS = { iso: [0.6, 0.42] };
+  // Rotating, the camera snaps to an axis view when it comes within SNAP of
+  // one: front, back, left, right (level, square to a side) or top, bottom
+  // (straight down or up, the model square in the frame). The drag keeps the
+  // unsnapped angles, so pulling on past SNAP lets go again.
+  const SNAP = 0.1;                       // rad, about 6 degrees
+  const PITCH_MAX = Math.PI / 2 - 0.001;  // straight up or down, but never quite: the up vector stays defined
+  function snapView(yaw, pitch) {
+    const q = Math.PI / 2, ys = Math.round(yaw / q) * q, nearYaw = Math.abs(yaw - ys) < SNAP;
+    if (Math.abs(pitch) > PITCH_MAX - SNAP) return [nearYaw ? ys : yaw, Math.sign(pitch) * PITCH_MAX];
+    if (Math.abs(pitch) < SNAP && nearYaw) return [ys, 0];
+    return [yaw, pitch];
+  }
+  // a drag step on [yaw, pitch] -> the raw angles after it and the snapped ones to show
+  function turn(raw, dx, dy) {
+    raw[0] -= dx * 0.008; raw[1] = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, raw[1] + dy * 0.008));
+    return snapView(raw[0], raw[1]);
+  }
   function shownBox() {
     const l = [1e9, 1e9, 1e9], h = [-1e9, -1e9, -1e9];
     bodies.forEach((b) => { if (!shown(b)) return;
@@ -1431,7 +1528,8 @@ const V = (() => {
   let drag = null;
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
   cv.addEventListener("pointerdown", (e) => {
-    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey };
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey,
+             raw: [cam.yaw, cam.pitch] };
     cv.setPointerCapture(e.pointerId); cv.classList.add("drag");
   });
   cv.addEventListener("pointermove", (e) => {
@@ -1443,8 +1541,7 @@ const V = (() => {
         const k = 2 * cam.dist * Math.tan(cam.fov / 2) / Math.max(1, cv.clientHeight);
         for (let a = 0; a < 3; a++) cam.t[a] += (-dx * right[a] + dy * up[a]) * k;
       } else {
-        cam.yaw -= dx * 0.008;
-        cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.008));
+        [cam.yaw, cam.pitch] = turn(drag.raw, dx, dy);
       }
       hideTip(); draw(); return;
     }
@@ -1464,7 +1561,6 @@ const V = (() => {
     e.preventDefault();
     cam.dist = Math.max(0.01, cam.dist * Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0012))); draw();
   }, { passive: false });
-  document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => fit(selBox(), b.dataset.view));
 
   let hoverQueued = null;
   function hoverAt(x, y) {
@@ -1609,6 +1705,7 @@ const V = (() => {
         lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
         bodies.forEach((b) => { for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], b.lo[a]); hi[a] = Math.max(hi[a], b.hi[a]); } });
         loadedUrl = url;
+        clipSync(true);       // a new model: each plane back to its middle
         requestAnimationFrame(() => fit(null, "iso"));
       }
       empty.classList.add("hidden");
@@ -2099,7 +2196,7 @@ const V = (() => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, schFb);
     gl.viewport(0, 0, W, H);
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(prog);
+    gl.useProgram(prog); setClip(false);
     gl.uniformMatrix4fv(prog.u.view, false, view);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.uniform1f(prog.u.st, 0);
     const mvpOf = (b) => { const o = win.off.get(b); return mul(pv, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, o[0], o[1], o[2], 1]); };
@@ -2195,10 +2292,11 @@ const V = (() => {
       box.append(h, cv2); grid.append(box);
       w.cv = cv2;
       let d = null;
-      cv2.addEventListener("pointerdown", (e) => { d = { x: e.clientX, y: e.clientY }; cv2.setPointerCapture(e.pointerId); cv2.classList.add("drag"); });
+      cv2.addEventListener("pointerdown", (e) => { d = { x: e.clientX, y: e.clientY, raw: [w.yaw, w.pitch] };
+        cv2.setPointerCapture(e.pointerId); cv2.classList.add("drag"); });
       cv2.addEventListener("pointermove", (e) => { if (!d) return;
-        w.yaw -= (e.clientX - d.x) * 0.008; w.pitch = Math.max(-1.55, Math.min(1.55, w.pitch + (e.clientY - d.y) * 0.008));
-        d = { x: e.clientX, y: e.clientY }; schemePaint(w, 1.25); });
+        [w.yaw, w.pitch] = turn(d.raw, e.clientX - d.x, e.clientY - d.y);
+        d.x = e.clientX; d.y = e.clientY; schemePaint(w, 1.25); });
       cv2.addEventListener("pointerup", () => { d = null; cv2.classList.remove("drag"); schemePaint(w); });
       cv2.addEventListener("dblclick", () => { w.yaw = w.home[0]; w.pitch = w.home[1]; schemePaint(w); });
     });
@@ -2229,7 +2327,6 @@ const V = (() => {
     $("schemeBtn").setAttribute("aria-pressed", String(SCH.on));
     $("scheme").classList.toggle("hidden", !SCH.on);
     cv.style.visibility = SCH.on ? "hidden" : "";
-    document.querySelectorAll("[data-view]").forEach((b) => b.disabled = SCH.on);
     hideTip();
     if (SCH.on) schemeBuild(); else { $("schgrid").replaceChildren(); draw(); }
   }

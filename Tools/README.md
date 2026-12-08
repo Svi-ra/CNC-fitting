@@ -1447,7 +1447,10 @@ its mesher, and one meshed by earcut is read again once OCCT is there.
 `check_order_ui.py` — or the desktop shortcut `make_desktop_shortcut.ps1`
 makes — shows the same in the browser: the model in 3D above the findings
 (an orthographic camera, as in the scheme),
-layers to hide, banded edges drawn on, and **Схема сборки**: the parts
+layers to hide, banded edges drawn on, three section planes (**Сечения**,
+one per axis, each with its own side, all three at once if wanted), a
+camera that snaps to front, back, side, top or bottom within about 6°,
+and **Схема сборки**: the parts
 exploded apart without leaving their assembly order, coloured by material,
 labelled with their cut-list numbers, a window per module (`mod-1`,
 `mod-2` … in the ID) and per drawer (`OpenType` = `sertar`), and a PDF of

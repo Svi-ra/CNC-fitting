@@ -742,13 +742,32 @@ def face_quad(p, face):
 # its whole face: each of them touches the face (within CLOSE_TOL) or sinks
 # past it, and reaches at least CLOSE_MIN beyond it. A face covered only in
 # part is open. Bodies are taken as their bounding boxes.
+#
+# Panels are checked inside their own module: a body of another module never
+# closes an edge, so an edge that lies against the next module is not checked.
+# The module is "mod-N" in the ID or ObjectName (as the assembly scheme reads
+# it); a body without one (a facade, a drawer part) may be in any module.
 
 CLOSE_TOL = 0.6     # mm: a gap this small still closes the face
 CLOSE_MIN = 1.0     # mm: the closing body reaches at least this far past the face
 
+_MOD = re.compile(r"(?:^|[^a-z0-9])mod[-_ ]?(\d+)", re.I)
+
+
+def module_of(p):
+    """The module number from "mod-N" in the ID or ObjectName, or None."""
+    m = _MOD.search(p.get("id") or "") or _MOD.search(p.get("name") or "")
+    return int(m.group(1)) if m else None
+
+
+def same_module(p, q):
+    a, b = module_of(p), module_of(q)
+    return a is None or b is None or a == b
+
 
 def face_cover(p, face, parts):
-    """The bodies that close this face of p, or [] when any of it is open."""
+    """The bodies of p's module that close this face of p, or [] when any of
+    it is open."""
     a, s = face
     lo, hi = p["bb"][:3], p["bb"][3:]
     c = hi[a] if s > 0 else lo[a]
@@ -758,7 +777,7 @@ def face_cover(p, face, parts):
         return []
     covers = []
     for q in parts:
-        if q is p:
+        if q is p or not same_module(p, q):
             continue
         qlo, qhi = q["bb"][:3], q["bb"][3:]
         if s > 0 and not (qlo[a] <= c + CLOSE_TOL and qhi[a] >= c + CLOSE_MIN):
