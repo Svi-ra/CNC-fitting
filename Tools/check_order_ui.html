@@ -529,6 +529,8 @@ const TR = {
     "Поз.": "Poz.",
     "Наименование": "Denumire",
     "Категория": "Categorie",
+    "крепёж": "feronerie de asamblare",
+    "Крепёж ↔ отверстия": "Feronerie de asamblare ↔ găuri",
     "Кол-во": "Cant.",
     "Где": "Unde",
     "Всего:": "Total:",
@@ -596,6 +598,7 @@ const TR = {
     "Кромка в модели": "Cantul în model",
     "Кромка на закрытом ребре": "Cant pe muchie închisă",
     "Отверстия: модель ↔ программа": "Găuri: model ↔ program",
+    "Выборка": "Degroșare",
     "Нет программы": "Fără program",
     "Структура файла": "Structura fișierului",
     "Координаты": "Coordonate",
@@ -743,6 +746,8 @@ const TR = {
     "Поз.": "Pos.",
     "Наименование": "Name",
     "Категория": "Category",
+    "крепёж": "fasteners",
+    "Крепёж ↔ отверстия": "Fasteners ↔ bores",
     "Кол-во": "Qty",
     "Где": "Where",
     "Всего:": "Total:",
@@ -809,6 +814,7 @@ const TR = {
     "Кромка в модели": "Banding in the model",
     "Кромка на закрытом ребре": "Banding on a closed edge",
     "Отверстия: модель ↔ программа": "Bores: model ↔ program",
+    "Выборка": "Pocket",
     "Нет программы": "No program",
     "Структура файла": "File structure",
     "Координаты": "Coordinates",
@@ -1188,6 +1194,7 @@ const V = (() => {
   let byI = new Map();        // body index -> bodies[k]
   let info = new Map();       // body index -> {id, layer, nr}
   let hwInfo = new Map();     // a fitting's body index -> {name, category, layer}
+  let fastOf = new Map();     // a panel's body index -> [{name, qty}]: its fasteners (the Hardware attribute)
   let status = new Map();     // body index -> error | warning | info | ok | none | other
   let sel = new Set(), hover = -1, loadedUrl = null, okGl = true;
   let hidden = new Set();     // layers (= materials) not drawn
@@ -1779,6 +1786,8 @@ const V = (() => {
     readColors();
     info = new Map(m.bodies.map((b) => [b.i, b]));
     hwInfo = new Map((m.hardware || []).map((h) => [h.i, h]));
+    fastOf = new Map();
+    (m.fasteners || []).forEach((f) => { if (!fastOf.has(f.i)) fastOf.set(f.i, []); fastOf.get(f.i).push(f); });
     $("lgHw").classList.toggle("hidden", !hwInfo.size);
     $("vnote").classList.toggle("hidden", !m.approx);
     const empty = $("vempty");
@@ -1923,14 +1932,20 @@ const V = (() => {
     w.items.forEach((b) => { if (b.hw) w.off.set(b, (w.off.get(w.host.get(b)) || [0, 0, 0]).slice()); });
   }
   // the fittings' list: one line a name (ObjectName), by category then name,
-  // numbered Ф1, Ф2 ... -- the code each fitting is labelled with in the windows
+  // numbered Ф1, Ф2 ... -- the code each fitting is labelled with in the windows.
+  // After them the fasteners the panels name in their Hardware attribute
+  // (Rastex, confirmats ...): counted, in the window of their panel, not drawn.
   function hwList(wins) {
-    const by = new Map();
-    wins.forEach((w) => w.items.forEach((b) => { if (!b.hw) return;
-      const h = hwInfo.get(b.i) || {}, key = (h.category || "") + "\u0000" + (h.name || "");
-      if (!by.has(key)) by.set(key, { name: h.name || "", category: h.category || "", n: 0, wins: new Map(), items: [] });
-      const e = by.get(key); e.n++; e.items.push(b.i); e.wins.set(w.title, (e.wins.get(w.title) || 0) + 1); }));
-    const list = [...by.values()].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const by = new Map(), add = (key, name, category, n, w, i) => {
+      if (!by.has(key)) by.set(key, { name, category, n: 0, wins: new Map(), items: [], fast: i == null });
+      const e = by.get(key); e.n += n; if (i != null) e.items.push(i); e.wins.set(w.title, (e.wins.get(w.title) || 0) + n); };
+    wins.forEach((w) => w.items.forEach((b) => {
+      if (b.hw) { const h = hwInfo.get(b.i) || {};
+        add("0\u0000" + (h.category || "") + "\u0000" + (h.name || ""), h.name || "", h.category || "", 1, w, b.i); return; }
+      (fastOf.get(b.i) || []).forEach((f) => add("1\u0000" + f.name, f.name, T("крепёж"), f.qty, w, null));
+    }));
+    const list = [...by.values()].sort((a, b) => a.fast - b.fast || a.category.localeCompare(b.category) ||
+      a.name.localeCompare(b.name, undefined, { numeric: true }));
     const code = new Map();
     list.forEach((e, k) => { e.code = T("Ф") + (k + 1); e.items.forEach((i) => code.set(i, e.code)); });
     return { list, code };
@@ -2145,7 +2160,12 @@ const V = (() => {
       // overlap least on. The pairs are sorted topologically; the centres' depth
       // only breaks ties, and orders whatever is left of a cycle.
       const items = win.items.map((b) => { const m = cam.mvpOf(b), c = ctr(b), o = win.off.get(b);
-        return { b, m, z: pr(m, c[0], c[1], c[2])[2], lo: b.lo.map((v, k) => v + o[k]), hi: b.hi.map((v, k) => v + o[k]) }; });
+        // its box's outline on the screen: two parts whose outlines miss each other need no order
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (let q = 0; q < 8; q++) { const p = pr(m, q & 1 ? b.hi[0] : b.lo[0], q & 2 ? b.hi[1] : b.lo[1], q & 4 ? b.hi[2] : b.lo[2]);
+          x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+        return { b, m, z: pr(m, c[0], c[1], c[2])[2], lo: b.lo.map((v, k) => v + o[k]), hi: b.hi.map((v, k) => v + o[k]), r: [x0, y0, x1, y1] }; });
+      const apart = (A, B) => A.r[2] <= B.r[0] || B.r[2] <= A.r[0] || A.r[3] <= B.r[1] || B.r[3] <= A.r[1];
       const nearer = (A, B) => {           // 1: A is in front of B, -1: behind, 0: cannot tell
         let best = null;
         for (let k = 0; k < 3; k++) {
@@ -2159,7 +2179,12 @@ const V = (() => {
         return (aUp ? 1 : -1) * Math.sign(best.c);
       };
       const before = items.map(() => new Set()), inDeg = items.map(() => 0);
+      // Only pairs that overlap on the screen are ordered. Ordering every pair -- as an
+      // assembled cabinet, where nearly every part neighbours another, would -- makes
+      // cycles out of orders that do not matter, and a cycle broken by the centres' depth
+      // drew shelves over the side in front of them.
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+        if (apart(items[i], items[j])) continue;
         const r = nearer(items[i], items[j]);
         if (r > 0) { before[j].add(i); inDeg[i]++; } else if (r < 0) { before[i].add(j); inDeg[j]++; }
       }
@@ -2167,7 +2192,9 @@ const V = (() => {
       while (order.length < items.length) {
         let pick = -1;
         items.forEach((it, i) => { if (!done.has(i) && inDeg[i] === 0 && (pick < 0 || it.z > items[pick].z)) pick = i; });
-        if (pick < 0) items.forEach((it, i) => { if (!done.has(i) && (pick < 0 || it.z > items[pick].z)) pick = i; });   // a cycle
+        // a cycle: the part the fewest still wait on, then the farthest
+        if (pick < 0) items.forEach((it, i) => { if (!done.has(i) && (pick < 0 || inDeg[i] < inDeg[pick] ||
+          (inDeg[i] === inDeg[pick] && it.z > items[pick].z))) pick = i; });
         done.add(pick); order.push(items[pick]);
         before[pick].forEach((j) => inDeg[j]--);
       }
@@ -2499,7 +2526,7 @@ const V = (() => {
       s4.append(sw, document.createTextNode(T("кромка — один из двух торцов"))); bandLeg.append(s4); }
     mats.forEach((c, n) => { if (!used.has(n)) return; const s2 = el("span"); const sw = el("i", "sw"); sw.style.background = c;
       s2.append(sw, document.createTextNode(n || T("без слоя"))); leg.append(s2); });
-    if (SCH.hw.list.length) { const s5 = el("span"), sw = el("i", "sw"); sw.style.background = HW_COL;
+    if (SCH.hw.list.some((e) => !e.fast)) { const s5 = el("span"), sw = el("i", "sw"); sw.style.background = HW_COL;
       s5.append(sw, document.createTextNode(T("фурнитура"))); leg.append(s5); }
     requestAnimationFrame(() => SCH.wins.forEach((w) => schemePaint(w)));
   }
@@ -2634,7 +2661,7 @@ const V = (() => {
           g.strokeRect(tx, ty - 22, 28, 28);
           g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(label, tx + 42, ty); ty += 40; };
         used.forEach((n) => swatch(mats.get(n) || "#cccccc", n || T("без слоя")));
-        if (wh.length) swatch(HW_COL, T("фурнитура"));
+        if (wh.some(([e]) => !e.fast)) swatch(HW_COL, T("фурнитура"));
         // the banding, when this window has any
         const mineI = new Set(w.items.map((b) => b.i)), wb = showBands ? bands.filter((x) => mineI.has(x.i)) : [];
         [[wb.some((x) => x.sure), T("кромка"), false], [wb.some((x) => !x.sure), T("кромка — один из двух торцов"), true]].forEach(([has, label, maybe]) => {

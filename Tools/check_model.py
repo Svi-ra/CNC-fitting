@@ -383,6 +383,86 @@ def hardware(data):
     return out
 
 
+# The fasteners a panel is put together with, written by the Rhino app on the
+# panel (Fitted = true, Category = Panel) as its `Hardware` XDATA:
+# "Rastex 15":2,"Rastex 15":2,"Confirmat L50":5 -- a name and a count per
+# joint, the same name again for the next joint (`,` or `;` between them).
+# They go into the hardware list, and those the bores show are counted
+# against them: a Rastex is its Ø15 housing in the face, a confirmat its
+# Ø4.5-5 bore in the edge, a dowel its Ø8 bore in the edge -- one that does
+# not run into a Ø15 housing, which would be the Rastex bolt's channel.
+FASTENER_BORES = (
+    (re.compile(r"rastex|minifix|excentric|eccentric|эксцентрик", re.I), "V", (15.0,)),
+    (re.compile(r"confirmat|конфирмат", re.I), "H", (4.5, 5.0)),
+    (re.compile(r"[sș]cant|шкант|dowel|dibl", re.I), "H", (8.0,)),
+)
+
+
+def _into_housing(h, p):
+    """Whether the edge bore h runs into one of p's Ø15 housings: one of its
+    ends lies within the housing's radius of the housing's axis."""
+    for c in p["holes"]:
+        if c["kind"] != "V" or abs(2 * c["r"] - 15.0) > 0.15:
+            continue
+        for end in (h["p0"], h["p1"]):
+            v = _sub(end, c["base"])
+            r = _sub(v, _mul(c["axis"], _dot(v, c["axis"])))
+            if _dot(r, r) ** 0.5 <= c["r"] + 0.5:
+                return True
+    return False
+
+
+def fasteners_of(u):
+    """{name: count} of a panel's `Hardware` attribute."""
+    out = collections.Counter()
+    for name, n in re.findall(r'"([^"]+)"\s*:\s*(\d+)', u.get("Hardware") or ""):
+        out[name.strip()] += int(n)
+    return out
+
+
+def fasteners(data):
+    """The fasteners of every panel: [{i (the panel's index), name, qty}]."""
+    return [{"i": i, "name": name, "qty": n}
+            for i, o in enumerate(data.get("objects", [])) if not is_hardware(o)
+            for name, n in sorted(fasteners_of(o.get("user", {})).items())]
+
+
+def check_fasteners(parts, data):
+    """A panel's fasteners against its bores: as many Rastex as Ø15 housings,
+    as many confirmats as Ø4.5-5 bores in the edge, as many dowels as Ø8
+    bores in the edge outside the Rastex housings -- also when the panel has
+    such bores and its `Hardware` says nothing of them, so they would be
+    missing from the hardware list."""
+    out = []
+    objs = data.get("objects", [])
+    if not any("Hardware" in o.get("user", {}) for o in objs):
+        return out                     # a model from before the attribute: nothing to hold the bores against
+    for p in parts:
+        u = objs[p["i"]].get("user", {})
+        have = fasteners_of(u)
+        for rx, kind, dias in FASTENER_BORES:
+            listed = {n: q for n, q in have.items() if rx.search(n)}
+            bores = sum(1 for h in p["holes"] if h["kind"] == kind and any(abs(2 * h["r"] - d) < 0.15 for d in dias)
+                        and not (dias == (8.0,) and _into_housing(h, p)))
+            if sum(listed.values()) == bores:
+                continue
+            what = ", ".join("%s ×%d" % kv for kv in sorted(listed.items())) or None
+            hole = (M("Ø%g в пласть", "Ø%g în față", "Ø%g into the face", dias[0]) if kind == "V" else
+                    M("Ø%g в торец", "Ø%g în cant", "Ø%g into the edge", dias[0]))
+            if what is None:
+                msg = M("%s: %d отв. %s, а в атрибуте Hardware крепежа для них нет — в список фурнитуры он не попадёт",
+                        "%s: %d găuri %s, iar atributul Hardware nu are feronerie pentru ele — nu va intra în lista de feronerie",
+                        "%s: %d bores %s, but its Hardware attribute names no fastener for them — it will be missing from the hardware list",
+                        label(p), bores, hole)
+            else:
+                msg = M("%s: в Hardware %s, а отверстий %s — %d",
+                        "%s: în Hardware %s, iar găuri %s — %d",
+                        "%s: Hardware says %s, bores %s — %d",
+                        label(p), what, hole, bores)
+            out.append(finding("warning", "fastener", msg, bodies=[p["i"]]))
+    return out
+
+
 def signature(p):
     c = collections.Counter()
     for h in p["holes"]:
@@ -423,9 +503,39 @@ def _mpr_blocks(path):
     return blocks
 
 
+def _pocket(q, di):
+    """A <112 Tasche> pocket: ("round", X, Y, diameter, depth, through) when it
+    is a circle -- LA and BR no bigger than 2 RD, a cut-out the model holds as
+    a cylinder, the same as a bore -- else ("rect", X, Y, LA, BR, RD, depth)."""
+    x, y, la, br = float(q["XA"]), float(q["YA"]), float(q.get("LA") or 0), float(q.get("BR") or 0)
+    rd, ti = float(q.get("RD") or 0), float(q["TI"])
+    if rd > 0 and la <= 2 * rd + 0.01 and br <= 2 * rd + 0.01:
+        return ("round", x, y, 2 * rd, ti, di is not None and ti >= di - 0.05)
+    return ("rect", x, y, la, br, rd, ti)
+
+
+def mpr_pockets(path):
+    """The program's pockets, see _pocket()."""
+    di, out = None, []
+    for name, q in _mpr_blocks(path):
+        try:
+            if name == "WerkStck":
+                di = float(q["DI"])
+            elif name == "Tasche":
+                out.append(_pocket(q, di))
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
 def mpr_signature(files):
+    """The bores of the programs, as signature() counts a body's: round
+    pockets (<112 Tasche>, a circle) count as vertical bores of their size."""
     c = collections.Counter()
     for f in files:
+        for k in mpr_pockets(f):
+            if k[0] == "round":
+                c[("V", round(k[3], 1), "сквозное" if k[5] else round(k[4], 1))] += 1
         for name, q in _mpr_blocks(f):
             try:
                 if name == "BohrVert":
@@ -620,6 +730,7 @@ def _program(path):
                               float(q["DU"])))
         except (KeyError, ValueError):
             pass
+    bores += [("V", k[1], k[2], k[3]) for k in mpr_pockets(path) if k[0] == "round"]
     try:
         _la, _br, marks, _pr = CB.read_marks(path)
     except (OSError, KeyError, ValueError):
@@ -1224,31 +1335,44 @@ def _axis_dist(h1, h2):
     return _len(_sub(d, _mul(h1["axis"], _dot(d, h1["axis"]))))
 
 
+CONFIRMAT = (4.5, 5.0)   # mm: a confirmat's bore in the edge of the part it holds
+
+
+def _mate(h, b):
+    """The bore of b nearest h's axis among those parallel to it: (distance, bore) or (None, None)."""
+    best, mate = None, None
+    for h2 in b["holes"]:
+        if abs(abs(_dot(h["axis"], h2["axis"])) - 1) > 1e-3:
+            continue
+        d = _axis_dist(h, h2)
+        if best is None or d < best:
+            best, mate = d, h2
+    return best, mate
+
+
 def check_mates(parts):
+    """Every bore that opens onto a face another part touches has a coaxial
+    bore in that part. A confirmat's through bore (Ø7 in the side) is mated
+    at one end only: once one end meets the confirmat's Ø4.5-5 bore in the
+    edge of the part it holds, the other end is the head's side, and what
+    lies against it there -- the side of the next module, often with its own
+    confirmat a little off -- is not asked for a mate."""
     out, seen = [], set()
     for a in parts:
         for h in a["holes"]:
             if h["L"] < MARK_DEPTH:
                 continue
+            ends = []                   # (end, [(part, distance, bore)]) for the ends that open onto a part
             for end in (h["p0"], h["p1"]):
                 if not _on_surface(a, end, 0.05):
                     continue
-                for b in parts:
-                    if b is a or not _on_surface(b, end, 0.1):
-                        continue
-                    best, mate = None, None
-                    for h2 in b["holes"]:
-                        if abs(abs(_dot(h["axis"], h2["axis"])) - 1) > 1e-3:
-                            continue
-                        d = _axis_dist(h, h2)
-                        if best is None or d < best:
-                            best, mate = d, h2
-                    if h["thru"] and mate is not None and mate["thru"] and best <= NEAR and \
-                            abs(h["r"] - mate["r"]) < 0.05:
-                        # two through bores of one size, facing each other a little apart: the
-                        # confirmats of two modules side by side, screwed in towards each other
-                        # and kept off one axis on purpose
-                        continue
+                ends.append((end, [(b,) + _mate(h, b) for b in parts
+                                   if b is not a and _on_surface(b, end, 0.1)]))
+            if h["thru"] and any(d is not None and d <= COAX and any(abs(2 * m["r"] - c) < 0.15 for c in CONFIRMAT)
+                                 for _e, bs in ends for _b, d, m in bs):
+                continue                # a confirmat's through bore, held at its other end
+            for end, bs in ends:
+                for b, best, mate in bs:
                     what = M("Ø%g глубиной %g в %s выходит на %s", "Ø%g adâncime %g în %s iese pe %s",
                              "Ø%g, %g deep, in %s opens onto %s", 2 * h["r"], round(h["L"], 2), label(a), label(b))
                     if best is None or best > NEAR:
@@ -1351,6 +1475,13 @@ def check_against(parts, lines, programs):
             continue
         if not files:
             continue
+        for f in files:
+            for k in mpr_pockets(f):
+                if k[0] == "rect":     # the model's pockets are not read yet: said, not compared
+                    out.append(finding("info", "pocket", M("выборка %g×%g R%g глубиной %g в (%g; %g) — с моделью не сверяется",
+                                                           "degroșare %g×%g R%g adâncime %g în (%g; %g) — nu se compară cu modelul",
+                                                           "pocket %g×%g R%g, %g deep, at (%g; %g) — not compared with the model",
+                                                           k[3], k[4], k[5], k[6], k[1], k[2]), nr, f))
         sm = mpr_signature(files)
         if not sg and sm:
             out.append(finding("error", "holes", M("в модели отверстий нет, а в программе %d",
@@ -1396,7 +1527,7 @@ def collect(order, data=None, banding=None):
     banding = banding or CB.collect(order)
     progs = {nr: v for nr, v in banding["programs"].items()}
     grooves = []
-    mine = check_self(parts, grooves)
+    mine = check_self(parts, grooves) + check_fasteners(parts, data)
     for f in mine:
         f["file"] = model
     out += mine
@@ -1427,7 +1558,7 @@ def collect(order, data=None, banding=None):
             "assigned": {nr: len(v) for nr, v in assigned.items()},
             "glb": glb, "glb_approx": approx,
             "body_list": [body_entry(p, nr_of.get(p["i"]), line_of, progs) for p in parts],
-            "hardware": hardware(data)}
+            "hardware": hardware(data), "fasteners": fasteners(data)}
 
 
 def body_entry(p, nr, line_of, progs):

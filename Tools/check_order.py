@@ -47,7 +47,7 @@ CODES = {
     "bandclosed": "Кромка на закрытом ребре",
     "holes": "Отверстия: модель ↔ программа", "noprog": "Нет программы",
     "struct": "Структура файла", "coords": "Координаты", "depth": "Глубина",
-    "dia": "Диаметр", "groove": "Паз", "contour": "Контур",
+    "dia": "Диаметр", "groove": "Паз", "contour": "Контур", "pocket": "Выборка", "fastener": "Крепёж ↔ отверстия",
 }
 
 # check_mpr.py speaks English: its messages, pattern -> (Russian, Romanian), code.
@@ -157,7 +157,8 @@ def run(order, model_json=None, use_model=True):
                                  "approx": bool(m.get("glb_approx")),
                                  "bodies": m.get("body_list", []),
                                  "hardware": [{k: h[k] for k in ("i", "name", "category", "layer")}
-                                              for h in m.get("hardware", [])]}
+                                              for h in m.get("hardware", [])],
+                                 "fasteners": m.get("fasteners", [])}
         report["sources"]["model"]["hardware"] = len(m.get("hardware", []))
         findings += m["findings"]
         if m["status"] == "not_checked":

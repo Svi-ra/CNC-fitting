@@ -9,6 +9,45 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.37.0] — 2026-12-09
+
+### Added
+
+- **Fasteners from the `Hardware` attribute.** A panel (`Fitted` = true,
+  `Category` = Panel) names the fasteners it is joined with:
+  `"Rastex 15":2;"Șcant_8x30":2,"Confirmat L50":5` — a name and a count per
+  joint. They are summed into the hardware list (category „крепёж“, in the
+  window of their panel, not drawn), on screen and on the PDF's last page.
+- **Fasteners against the bores** (`fastener`, warning): as many Rastex as
+  Ø15 housings in the panel's face, confirmats as Ø4.5–5 bores in its edge,
+  dowels as Ø8 bores in its edge that do not run into a Ø15 housing (those
+  are the Rastex bolt's channel) — also when the panel has such bores and
+  its attribute says nothing of them. Only for a model that carries the
+  attribute. On 1863-x it caught the drawers' export listing three joints
+  for two (Rastex 54 instead of 42); after the export was fixed, clean.
+- **Pockets in the programs.** `<112 Tasche>` is read: a round one (length
+  and width no more than twice its radius) counts as a vertical bore of
+  that diameter, through when as deep as the piece — on 1863-x the Ø60
+  cut-out in 10A, before „в программе 0“. A rectangular one is said as
+  info („выборка … — с моделью не сверяется“). RO „degroșare“.
+
+### Changed
+
+- **A confirmat's through bore is mated at one end.** When one end of a
+  through bore meets a coaxial Ø4.5–5 bore in the edge of the next part,
+  the other end — the head's side, against the next module's side — is
+  not asked for a mate. The 0.36.0 exception for two through bores of one
+  size ≤ 3 mm apart is gone: two such bores with no confirmat behind either
+  are reported again. On 1863-b three „нет ответного отверстия“ warnings
+  went away; a confirmat bore moved 1 mm is still an error.
+
+### Fixed
+
+- **The PDF's overall view drew shelves through the side in front of
+  them.** Parts are ordered back to front only where they overlap on the
+  page; ordering every pair of an assembled cabinet made cycles, broken by
+  the centres' depth.
+
 ## [0.36.0] — 2026-12-09
 
 ### Added
