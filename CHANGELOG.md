@@ -9,6 +9,19 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.38.0] — 2026-12-09
+
+### Added
+
+- **Drawer runners** (`runner`, warning). Every drawer side — a body with
+  `OpenType` = `sertar` named `lateral…` (or `боков…`, `side`) — has a
+  runner on it: a fitting whose category or name says so (`glisiere`,
+  `ghidaj`, `направляющ`, `runner`, `slide`, `tandem` …) with its box, 2 mm
+  wider, meeting the side's. A side without one is reported, and so is a
+  count of runners that differs from the count of sides. Only for a model
+  that carries fittings at all. On 1863-b 4 runners on 4 sides, clean;
+  one runner taken out gives both warnings.
+
 ## [0.37.0] — 2026-12-09
 
 ### Added

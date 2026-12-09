@@ -463,6 +463,41 @@ def check_fasteners(parts, data):
     return out
 
 
+# Drawer runners: one a drawer side. A runner is a fitting whose category or
+# name says so; a side is a drawer body (OpenType = sertar) named as one.
+RUNNER = re.compile(r"glisier|ghidaj|направляющ|runner|slide|tandem|movento|legrabox", re.I)
+DRAWER_SIDE = re.compile(r"lateral|боков|\bside\b", re.I)
+
+
+def check_runners(parts, data):
+    """Every drawer side has a runner on it: a runner fitting whose box,
+    2 mm wider, meets the side's. Only for a model that carries fittings
+    at all -- one from before them would have every side reported."""
+    hw = hardware(data)
+    if not hw:
+        return []
+    runners = [h for h in hw if RUNNER.search(h["category"] or "") or RUNNER.search(h["name"] or "")]
+    sides = [p for p in parts if (p["open"] or "").strip().lower() == "sertar"
+             and DRAWER_SIDE.search((p["id"] or "") + " " + (p["name"] or ""))]
+    out, used = [], set()
+    for p in sides:
+        lo, hi = p["bb"][:3], p["bb"][3:]
+        on = [k for k, h in enumerate(runners)
+              if all(h["bb"][0][a] - 2 <= hi[a] and h["bb"][1][a] + 2 >= lo[a] for a in range(3))]
+        used.update(on)
+        if not on:
+            out.append(finding("warning", "runner", M("%s — боковина ящика без направляющей в модели",
+                                                      "%s — lateral de sertar fără glisieră în model",
+                                                      "%s — a drawer side with no runner in the model", label(p)),
+                               bodies=[p["i"]]))
+    if len(runners) != len(sides):
+        out.append(finding("warning", "runner", M("направляющих в модели %d, боковин ящиков %d",
+                                                  "glisiere în model %d, laterale de sertar %d",
+                                                  "%d runners in the model, %d drawer sides",
+                                                  len(runners), len(sides))))
+    return out
+
+
 def signature(p):
     c = collections.Counter()
     for h in p["holes"]:
@@ -1527,7 +1562,7 @@ def collect(order, data=None, banding=None):
     banding = banding or CB.collect(order)
     progs = {nr: v for nr, v in banding["programs"].items()}
     grooves = []
-    mine = check_self(parts, grooves) + check_fasteners(parts, data)
+    mine = check_self(parts, grooves) + check_fasteners(parts, data) + check_runners(parts, data)
     for f in mine:
         f["file"] = model
     out += mine
