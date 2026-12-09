@@ -24,6 +24,7 @@ RhinoCode passes no arguments, so they come from a file:
 On failure it writes <out>.err with the traceback instead.
 """
 import json
+import math
 import os
 import traceback
 
@@ -81,6 +82,22 @@ def mesh_of(brep):
     return {"v": v, "f": f}
 
 
+def mesh_of_mesh(mesh):
+    """A mesh object as triangles, unwelded along its edges sharper than 30
+    degrees, so its sharp edges are open edges the viewer draws."""
+    m = mesh.DuplicateMesh()
+    m.Faces.ConvertQuadsToTriangles()
+    m.Unweld(math.radians(30.0), True)
+    v = []
+    for p in m.Vertices:
+        v += [round(p.X, 2), round(p.Y, 2), round(p.Z, 2)]
+    f = []
+    for i in range(m.Faces.Count):
+        q = m.Faces[i]
+        f += [q.A, q.B, q.C]
+    return {"v": v, "f": f} if f else None
+
+
 def dump(src, dst):
     doc = Rhino.RhinoDoc.CreateHeadless(None)
     try:
@@ -106,6 +123,15 @@ def dump(src, dst):
                 rec["volume"] = round(brep.GetVolume(), 2) if brep.IsSolid else None
                 rec["cylinders"] = cylinders(brep)
                 rec["mesh"] = mesh_of(brep)
+            elif isinstance(geo, Rhino.Geometry.Mesh):
+                # a fitting (hinge, handle, runner ...): drawn, not checked
+                rec["type"] = "Mesh"
+                bb = geo.GetBoundingBox(True)
+                rec["bbox"] = [pt(bb.Min), pt(bb.Max)]
+                rec["solid"] = bool(geo.IsClosed)
+                rec["volume"] = None
+                rec["cylinders"] = []
+                rec["mesh"] = mesh_of_mesh(geo)
             out.append(rec)
         data = {"source": src, "imported": bool(ok),
                 "units": str(doc.ModelUnitSystem), "objects": out}

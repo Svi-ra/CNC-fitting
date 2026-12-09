@@ -155,7 +155,10 @@ def run(order, model_json=None, use_model=True):
         if m.get("glb"):
             report["model3d"] = {"url": "/model/%s" % os.path.basename(m["glb"]),
                                  "approx": bool(m.get("glb_approx")),
-                                 "bodies": m.get("body_list", [])}
+                                 "bodies": m.get("body_list", []),
+                                 "hardware": [{k: h[k] for k in ("i", "name", "category", "layer")}
+                                              for h in m.get("hardware", [])]}
+        report["sources"]["model"]["hardware"] = len(m.get("hardware", []))
         findings += m["findings"]
         if m["status"] == "not_checked":
             findings.append({"level": "info", "check": "model", "code": "read", "part": None,

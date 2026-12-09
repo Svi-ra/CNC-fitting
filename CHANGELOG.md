@@ -9,6 +9,42 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.36.0] — 2026-12-09
+
+### Added
+
+- **Hardware in the order check.** Hinges, handles, legs, runners … come in
+  the model as meshes (polyface `POLYLINE`, `MESH`) on the `furnitura`
+  layer, each named by its `ObjectName`. `dwg_dump.py` reads them (dump
+  version 2: an older cached dump is read again) and cuts each mesh along
+  its edges sharper than 30°, so the view draws those edges; `rhino_dump.py`
+  dumps Rhino meshes the same way. `check_model.py` keeps them out of every
+  part check. On 1863-b: 4 runners `H45-GX1-450`, no findings from them.
+  - 3D view: grey, a legend entry, a tooltip with name, category and layer;
+    the model card counts them.
+  - Assembly scheme: each fitting goes to the window of the part it sits on
+    (a drawer before the carcass), rides with that part when spread out and
+    is labelled `Ф1`, `Ф2` … in a dark round tag; a table of the fittings
+    follows the windows.
+  - PDF: each page lists its window's fittings; the last page is the
+    order's hardware list (position, name, category, quantity, where).
+- **Module filter in the 3D view.** Chips „Модули:“ beside the layers: click
+  hides or shows a module, double-click keeps only it. A body without
+  `mod-N` in its ID (façade, drawer, fitting) takes the module of the body
+  it touches most, passed on by touch. Not remembered between models.
+- **Overall view as the first PDF page.** The whole object assembled, not
+  spread out, labelled by module, with each module's parts, drawers and
+  hardware listed beside it.
+
+### Changed
+
+- **Two through bores of one diameter up to 3 mm apart are not a mate
+  error.** Confirmats of two modules side by side are screwed in towards
+  each other, a little off one axis; on 1863-b four errors „ответное
+  отверстие смещено на 2.00 мм“ went away.
+- **Drawers in the assembly scheme belong to their module** („Модуль 3 ·
+  ящик 1“), no longer to a „Модуль —“ group of their own.
+
 ## [0.35.0] — 2026-12-08
 
 ### Added

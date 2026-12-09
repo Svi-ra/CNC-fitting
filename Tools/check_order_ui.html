@@ -13,7 +13,7 @@
   --shadow: 0 1px 2px rgba(20,30,50,.06), 0 2px 8px rgba(20,30,50,.05);
   --mono: "Cascadia Mono", Consolas, monospace;
   --s-error: #e5534b; --s-warning: #f0a533; --s-info: #7ea6d8; --s-ok: #a7c7a0; --s-none: #b48ad6;
-  --s-edge: #2a303b; --s-dim: 0.72; --s-band: #0b8f99;
+  --s-edge: #2a303b; --s-dim: 0.72; --s-band: #0b8f99; --s-hw: #8d96a3;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,7 +22,7 @@
     --err: #ff7b72; --err-bg: #3a1d1f; --warn: #f0b04a; --warn-bg: #3a2c14;
     --info: #8fb3e0; --info-bg: #1d2836; --ok: #6fcf75; --ok-bg: #18301b;
     --shadow: none;
-    --s-ok: #6f8f6a; --s-info: #5b7fae; --s-edge: #0c0f14; --s-band: #2fd0d8;
+    --s-ok: #6f8f6a; --s-info: #5b7fae; --s-edge: #0c0f14; --s-band: #2fd0d8; --s-hw: #7d8796;
   }
 }
 * { box-sizing: border-box; }
@@ -202,6 +202,7 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
 .lchip.bandchip[aria-pressed=true] .box { background: var(--s-band); }
 .vlayers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .vlayers .lbl { color: var(--muted); margin-right: 2px; }
+.vlayers .lmods { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   border-radius: 999px; padding: 3px 10px 3px 6px; font: inherit; cursor: pointer; }
 .lchip:hover { border-color: var(--accent); }
@@ -242,6 +243,13 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
 .schwin canvas.drag { cursor: grabbing; }
 .cv:has(.scheme:not(.hidden)) > .legend { display: none; }
 .schnote { padding: 30px; text-align: center; color: var(--muted); grid-column: 1 / -1; }
+.schwin.hwlist { grid-column: 1 / -1; }
+.hwtab { border-collapse: collapse; width: 100%; font-size: 13px; color: #1d2330; }
+.hwtab th, .hwtab td { padding: 5px 10px; border-bottom: 1px solid #e1e5eb; text-align: left; vertical-align: top; }
+.hwtab th { font-weight: 600; color: #4a5260; background: #fafbfc; }
+.hwtab td.code { font: 700 12px var(--mono); white-space: nowrap; }
+.hwtab td.q { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hwtab td.w { color: #6b7380; }
 
 /* a small window: back to one page that scrolls */
 @media (max-width: 760px), (max-height: 640px) {
@@ -348,6 +356,7 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
           <span><i class="sw" style="background:var(--s-info)"></i>инфо</span>
           <span><i class="sw" style="background:var(--s-ok)"></i>без замечаний</span>
           <span><i class="sw" style="background:var(--s-none)"></i>нет в спецификации</span>
+          <span id="lgHw" class="hidden" title="Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя"><i class="sw" style="background:var(--s-hw)"></i>фурнитура</span>
           <span id="lgBand" title="Кромка на торце детали — по коду Banding в модели"><i class="sw band"></i>кромка</span>
           <span id="lgMaybe" title="В паре торцов кромка только на одном, а какой из двух — не ясно: в модели нет плоскости детали, а программа не помогла (нет программы или отверстий)"><i class="sw band maybe"></i>кромка — один из двух торцов</span>
         </div></div>
@@ -505,6 +514,27 @@ const TR = {
     "Кромки": "Canturi",
     "Лист": "Pagina",
     "Материалы": "Materiale",
+    "общий вид": "vedere generală",
+    "Состав": "Componență",
+    ", фурнитура:": ", feronerie:",
+    "Модули:": "Module:",
+    "без модуля": "fără modul",
+    "Показан модуль": "Modul afișat:",
+    "все модули": "toate modulele",
+    "»; двойной клик — только этот модуль": "”; dublu clic — doar acest modul",
+    "фурнитура": "feronerie",
+    "Фурнитура": "Feronerie",
+    "Ф": "F",
+    "без имени": "fără nume",
+    "Поз.": "Poz.",
+    "Наименование": "Denumire",
+    "Категория": "Categorie",
+    "Кол-во": "Cant.",
+    "Где": "Unde",
+    "Всего:": "Total:",
+    "шт., позиций:": "buc., poziții:",
+    "· фурнитура:": "· feronerie:",
+    "Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя": "Balamale, mânere, picioare, glisiere… — după atributul ObjectName; treceți cu cursorul ca să vedeți numele",
     "Модель без Rhino, 3D упрощённо": "Model fără Rhino, 3D simplificat",
     "Модель читается без Rhino": "Modelul se citește fără Rhino",
     "Модуль": "Modulul",
@@ -698,6 +728,27 @@ const TR = {
     "Кромки": "Banding",
     "Лист": "Page",
     "Материалы": "Materials",
+    "общий вид": "overall view",
+    "Состав": "Contents",
+    ", фурнитура:": ", hardware:",
+    "Модули:": "Modules:",
+    "без модуля": "no module",
+    "Показан модуль": "Module shown:",
+    "все модули": "all modules",
+    "»; двойной клик — только этот модуль": "\"; double-click — this module only",
+    "фурнитура": "hardware",
+    "Фурнитура": "Hardware",
+    "Ф": "H",
+    "без имени": "unnamed",
+    "Поз.": "Pos.",
+    "Наименование": "Name",
+    "Категория": "Category",
+    "Кол-во": "Qty",
+    "Где": "Where",
+    "Всего:": "Total:",
+    "шт., позиций:": "pcs, items:",
+    "· фурнитура:": "· hardware:",
+    "Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя": "Hinges, handles, legs, runners… — by the ObjectName attribute; hover to see the name",
     "Модель без Rhino, 3D упрощённо": "Model without Rhino, simplified 3D",
     "Модель читается без Rhino": "Model read without Rhino",
     "Модуль": "Module",
@@ -770,9 +821,9 @@ const TR = {
 // plural forms, keyed by the Russian "many" form: [one, other]
 const PL = {
   ro: { "ошибок": ["eroare", "erori"], "предупреждений": ["avertisment", "avertismente"], "деталей": ["piesă", "piese"], "позиций": ["poziție", "poziții"],
-        "программ": ["program", "programe"], "тел": ["corp", "corpuri"] },
+        "программ": ["program", "programe"], "тел": ["corp", "corpuri"], "ящиков": ["sertar", "sertare"] },
   en: { "ошибок": ["error", "errors"], "предупреждений": ["warning", "warnings"], "деталей": ["part", "parts"], "позиций": ["line", "lines"],
-        "программ": ["program", "programs"], "тел": ["body", "bodies"] },
+        "программ": ["program", "programs"], "тел": ["body", "bodies"], "ящиков": ["drawer", "drawers"] },
 };
 let LANG = "ru";
 try { LANG = localStorage.getItem("lang") || ((navigator.language || "").startsWith("ro") ? "ro" : "ru"); } catch (e) {}
@@ -963,7 +1014,8 @@ function renderSources(r) {
   const mv = md.status === "ok" ? plural(md.bodies || 0, "тело", "тела", "тел")
            : md.status === "absent" ? T("нет модели") : md.status === "skipped" ? T("пропущена") : T("не проверена");
   const via = { "libredwg+dxf2mpr": "LibreDWG", dxf2mpr: T("напрямую"), rhino: "Rhino" }[md.reader] || "";
-  card(T("3D-модель"), mv, md.status === "ok" ? (md.file || "").split(/[\\/]/).pop() + (via ? T(" · прочитана: ") + via : "")
+  card(T("3D-модель"), mv + (md.status === "ok" && md.hardware ? T(" · фурнитура: ") + md.hardware : ""),
+       md.status === "ok" ? (md.file || "").split(/[\\/]/).pop() + (via ? T(" · прочитана: ") + via : "")
        : TX(md.reason, md.reason_tr) || (md.status === "skipped" ? T("проверка модели отключена") : ""),
        md.status !== "ok", acts);
 }
@@ -1135,11 +1187,14 @@ const V = (() => {
   let geo = null;             // the parsed GLB kept on the CPU: the scheme's vector drawing reads it
   let byI = new Map();        // body index -> bodies[k]
   let info = new Map();       // body index -> {id, layer, nr}
+  let hwInfo = new Map();     // a fitting's body index -> {name, category, layer}
   let status = new Map();     // body index -> error | warning | info | ok | none | other
   let sel = new Set(), hover = -1, loadedUrl = null, okGl = true;
   let hidden = new Set();     // layers (= materials) not drawn
   try { hidden = new Set(JSON.parse(localStorage.getItem("hiddenLayers") || "[]")); } catch (e) {}
-  const shown = (b) => !hidden.has(b.layer);
+  let modOf = new Map();      // body index -> its module: mod-N in its ID, or the module it sits in (0: none)
+  let hiddenMods = new Set(); // modules not drawn; a new model shows them all again
+  const shown = (b) => !hidden.has(b.layer) && !hiddenMods.has(modOf.get(b.i) || 0);
   let lo = [0, 0, 0], hi = [1, 1, 1];
   const cam = { t: [0, 0, 0], yaw: 0.6, pitch: 0.42, dist: 3, fov: 35 * Math.PI / 180 };
   let colors = {};
@@ -1155,7 +1210,8 @@ const V = (() => {
   function readColors() {
     colors = { error: cssColor("--s-error"), warning: cssColor("--s-warning"), info: cssColor("--s-info"),
                ok: cssColor("--s-ok"), none: cssColor("--s-none"), other: cssColor("--muted"),
-               edge: cssColor("--s-edge"), accent: cssColor("--accent"), bg: cssColor("--bg"), band: cssColor("--s-band") };
+               edge: cssColor("--s-edge"), accent: cssColor("--accent"), bg: cssColor("--bg"), band: cssColor("--s-band"),
+               hw: cssColor("--s-hw") };
   }
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -1233,7 +1289,7 @@ const V = (() => {
     (json.nodes || []).forEach((node) => {
       if (node.mesh == null) return;
       const i = node.extras && node.extras.i != null ? node.extras.i : out.length;
-      const b = { i, layer: (node.extras && node.extras.layer) || "", tri0: tcount, edge0: ecount,
+      const b = { i, layer: (node.extras && node.extras.layer) || "", hw: !!(node.extras && node.extras.hw), tri0: tcount, edge0: ecount,
                   lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] };
       json.meshes[node.mesh].primitives.forEach((pr) => {
         const P = acc(pr.attributes.POSITION);
@@ -1302,6 +1358,7 @@ const V = (() => {
     const partLv = new Map(r.parts.map((p) => [p.nr, p.level]));
     bodies.forEach((b) => {
       const inf = info.get(b.i);
+      if (b.hw) { status.set(b.i, "hw"); return; }      // a fitting: not checked, drawn in its own colour
       let lv = !inf ? "other" : inf.nr ? (partLv.get(inf.nr) || "ok") : "none";
       if (lv !== "other" && lv !== "none") {
         r.findings.forEach((f) => { if (f._bodies && f._bodies.includes(b.i) && RANK[f.level] > RANK[lv]) lv = f.level; });
@@ -1578,8 +1635,11 @@ const V = (() => {
     });
   }
   function hideTip() { tip.classList.add("hidden"); }
-  const ST = { error: "ошибка", warning: "предупреждение", info: "инфо", ok: "без замечаний", none: "нет в спецификации", other: "не деталь" };
+  const ST = { error: "ошибка", warning: "предупреждение", info: "инфо", ok: "без замечаний", none: "нет в спецификации", other: "не деталь",
+               hw: "фурнитура" };
   function label(i) {
+    const h = hwInfo.get(i);
+    if (h) return (h.name || T("без имени")) + " — " + T("фурнитура") + (h.category ? " · " + h.category : "") + (h.layer ? " · " + h.layer : "");
     const inf = info.get(i) || {}, p = inf.nr && report.parts.find((x) => x.nr === inf.nr);
     const head = p ? p.nr + " · " + (p.name || "") : inf.id ? "ID " + inf.id : T("тело ") + i;
     return head + " — " + T(ST[status.get(i)]) + (inf.layer ? " · " + inf.layer : "") + bandText(inf);
@@ -1621,10 +1681,13 @@ const V = (() => {
   function select(list) { sel = new Set(list.filter((i) => byI.has(i))); markList(); draw(); }
   function revealLayers(list) {
     const need = new Set(list.map((i) => (byI.get(i) || {}).layer).filter((l) => hidden.has(l)));
-    if (!need.size) return;
-    need.forEach((l) => hidden.delete(l)); saveLayers(); renderLayers();
-    flashNote(T("Показан слой ") + [...need].join(", "));
+    const needM = new Set(list.map((i) => modOf.get(i) || 0).filter((m) => hiddenMods.has(m)));
+    if (!need.size && !needM.size) return;
+    need.forEach((l) => hidden.delete(l)); needM.forEach((m) => hiddenMods.delete(m)); saveLayers(); renderLayers();
+    flashNote([need.size ? T("Показан слой ") + [...need].join(", ") : "",
+               needM.size ? T("Показан модуль ") + [...needM].map(modName).join(", ") : ""].filter(Boolean).join("; "));
   }
+  const modName = (m) => m ? "mod-" + m : T("без модуля");
 
   // ---- layers (materials): show / hide
   function saveLayers() { try { localStorage.setItem("hiddenLayers", JSON.stringify([...hidden])); } catch (e) {} }
@@ -1634,7 +1697,10 @@ const V = (() => {
     const count = new Map();
     bodies.forEach((b) => count.set(b.layer, (count.get(b.layer) || 0) + 1));
     const names = [...count.keys()].sort((a, b) => a.localeCompare(b));
-    box.classList.toggle("hidden", names.length < 2 && !bands.length);
+    const mcount = new Map();
+    bodies.forEach((b) => { const m = modOf.get(b.i) || 0; mcount.set(m, (mcount.get(m) || 0) + 1); });
+    const mnames = [...mcount.keys()].sort((a, b) => (a || 1e9) - (b || 1e9));     // "no module" last
+    box.classList.toggle("hidden", names.length < 2 && mnames.length < 2 && !bands.length);
     if (bands.length) {
       const c = el("button", "lchip bandchip");
       c.setAttribute("aria-pressed", String(showBands));
@@ -1644,6 +1710,7 @@ const V = (() => {
         renderLayers(); draw(); if (SCH.on) schemeSoon(); };
       box.append(c);
     }
+    renderMods(box, mnames, mcount);
     if (names.length < 2) return;
     box.append(el("span", "lbl", T("Слои:")));
     names.forEach((name) => {
@@ -1662,6 +1729,29 @@ const V = (() => {
     if (names.some((n) => hidden.has(n))) {
       const all = el("button", "lall", T("показать все")); all.onclick = () => setLayers(() => hidden.clear()); box.append(all);
     }
+  }
+  // ---- modules: the same chips, after the layers; only for this model, never remembered
+  function renderMods(box, mnames, mcount) {
+    if (mnames.length < 2) return;
+    const row = el("span", "lmods");
+    row.append(el("span", "lbl", T("Модули:")));
+    mnames.forEach((m) => {
+      const c = el("button", "lchip");
+      c.setAttribute("aria-pressed", String(!hiddenMods.has(m)));
+      c.title = (hiddenMods.has(m) ? T("Показать") : T("Скрыть")) + " «" + modName(m) + T("»; двойной клик — только этот модуль");
+      c.append(el("span", "box", "✓"), el("span", null, modName(m)), el("span", "n", mcount.get(m)));
+      let t = null;
+      c.onclick = () => { clearTimeout(t); t = setTimeout(() => setLayers(() => {
+        if (hiddenMods.has(m)) hiddenMods.delete(m); else hiddenMods.add(m); }), 220); };
+      c.ondblclick = () => { clearTimeout(t); setLayers(() => {
+        const solo = mnames.every((n) => n === m ? !hiddenMods.has(n) : hiddenMods.has(n));
+        hiddenMods = new Set(solo ? [] : mnames.filter((n) => n !== m)); }); };
+      row.append(c);
+    });
+    if (mnames.some((m) => hiddenMods.has(m))) {
+      const all = el("button", "lall", T("все модули")); all.onclick = () => setLayers(() => hiddenMods.clear()); row.append(all);
+    }
+    box.append(row);
   }
   function bodiesOf(nr) { return bodies.filter((b) => (info.get(b.i) || {}).nr === nr).map((b) => b.i); }
   function selectBody(i) { const nr = (info.get(i) || {}).nr; select(nr ? bodiesOf(nr) : [i]); }
@@ -1688,6 +1778,8 @@ const V = (() => {
     if (!m) { bodies = []; loadedUrl = null; if (SCH.on) setScheme(false); return; }
     readColors();
     info = new Map(m.bodies.map((b) => [b.i, b]));
+    hwInfo = new Map((m.hardware || []).map((h) => [h.i, h]));
+    $("lgHw").classList.toggle("hidden", !hwInfo.size);
     $("vnote").classList.toggle("hidden", !m.approx);
     const empty = $("vempty");
     if (!gl && okGl && !initGl()) { empty.textContent = T("Браузер не поддерживает WebGL — 3D-вид недоступен."); empty.classList.remove("hidden"); return; }
@@ -1702,6 +1794,7 @@ const V = (() => {
         gl.bindBuffer(gl.ARRAY_BUFFER, triBuf); gl.bufferData(gl.ARRAY_BUFFER, g.tris, gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf); gl.bufferData(gl.ARRAY_BUFFER, g.nrms, gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuf); gl.bufferData(gl.ARRAY_BUFFER, g.edges, gl.STATIC_DRAW);
+        hiddenMods = new Set();      // a new model: every module shown
         lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
         bodies.forEach((b) => { for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], b.lo[a]); hi[a] = Math.max(hi[a], b.hi[a]); } });
         loadedUrl = url;
@@ -1709,6 +1802,7 @@ const V = (() => {
         requestAnimationFrame(() => fit(null, "iso"));
       }
       empty.classList.add("hidden");
+      assignModules();
       loadBands(m.bodies);
       renderLayers();
       if (SCH.on) { SCH.wins = []; schemeBuild(); }
@@ -1741,21 +1835,46 @@ const V = (() => {
   let schFb = null, schTex = null, schDepth = null, schFw = 0, schFh = 0, schTimer = null;
   const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
   function matColors() {
-    const names = [...new Set(bodies.map((b) => b.layer))].sort((a, b) => a.localeCompare(b));
+    const names = [...new Set(bodies.filter((b) => !b.hw).map((b) => b.layer))].sort((a, b) => a.localeCompare(b));
     return new Map(names.map((n, k) => [n, PALETTE[k % PALETTE.length]]));
   }
+  const HW_COL = "#9aa3ae";        // the fittings in the scheme: steel grey, whatever their layer
+  const schCol = (b, mats) => b.hw ? HW_COL : mats.get(b.layer) || "#cccccc";
   const ctr = (b) => [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2];
   function touch(a, b, tol) {
     for (let k = 0; k < 3; k++) if (a.lo[k] > b.hi[k] + tol || b.lo[k] > a.hi[k] + tol) return false;
     return true;
   }
-  function moduleOf(b) {
-    const inf = info.get(b.i) || {}, m = /(?:^|[^a-z0-9])mod[-_ ]?(\d+)/i.exec(inf.id || "");
-    return m ? +m[1] : 0;
+  function moduleOf(b) { return modOf.get(b.i) || 0; }
+  // Each body's module: mod-N in its ID. A body without one -- a façade, a
+  // drawer, a fitting -- takes the module of the body it touches most (boxes
+  // 2 mm wider, the overlap's volume), passed on until nothing changes, so a
+  // drawer's box gets it through its runners. What touches no module stays 0.
+  function assignModules() {
+    modOf = new Map();
+    const tag = (b) => { const m = /(?:^|[^a-z0-9])mod[-_ ]?(\d+)/i.exec((info.get(b.i) || {}).id || ""); return m ? +m[1] : 0; };
+    const ovl = (a, b, tol) => { let v = 1;
+      for (let k = 0; k < 3; k++) { const d = Math.min(a.hi[k] + tol, b.hi[k] + tol) - Math.max(a.lo[k] - tol, b.lo[k] - tol); if (d <= 0) return 0; v *= d; }
+      return v; };
+    let left = [];
+    bodies.forEach((b) => { const m = tag(b); if (m) modOf.set(b.i, m); else left.push(b); });
+    if (!modOf.size) return;
+    for (let changed = true; changed && left.length;) {
+      changed = false;
+      const got = [];
+      left.forEach((u) => {
+        let best = 0, m = 0;
+        bodies.forEach((b) => { const bm = modOf.get(b.i); if (!bm || b === u) return;
+          const v = ovl(u, b, 0.001); if (v > best) { best = v; m = bm; } });
+        if (m) got.push([u, m]);
+      });
+      got.forEach(([u, m]) => { modOf.set(u.i, m); changed = true; });
+      left = left.filter((u) => !modOf.has(u.i));
+    }
   }
   function schemeWindows() {
     const mods = new Map();
-    bodies.forEach((b) => { const m = moduleOf(b); if (!mods.has(m)) mods.set(m, []); mods.get(m).push(b); });
+    bodies.forEach((b) => { if (b.hw) return; const m = moduleOf(b); if (!mods.has(m)) mods.set(m, []); mods.get(m).push(b); });
     const many = mods.size > 1 || [...mods.keys()].some((m) => m > 0);
     const wins = [];
     [...mods.keys()].sort((a, b) => a - b).forEach((m) => {
@@ -1775,6 +1894,46 @@ const V = (() => {
       groups.forEach((g, k) => wins.push({ key: m + "|d" + k, title: pre + T("ящик ") + (k + 1), items: g, big: false }));
     });
     return wins;
+  }
+  // The fittings: each goes into the window of the part it sits on -- the one
+  // its box (2 mm wider) overlaps most -- a drawer's before the carcass, so a
+  // runner is drawn with its drawer and a hinge with its door; one that
+  // touches nothing goes to the nearest part. In the window it rides along
+  // with that part (its host) when the parts are spread out.
+  function attachHw(wins) {
+    const tol = 0.002, ov = (h, b) => { let v = 1;
+      for (let k = 0; k < 3; k++) { const d = Math.min(h.hi[k] + tol, b.hi[k]) - Math.max(h.lo[k] - tol, b.lo[k]); if (d <= 0) return 0; v *= d; }
+      return v; };
+    const dist = (h, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, b.lo[k] - h.hi[k], h.lo[k] - b.hi[k])));
+    wins.forEach((w) => { w.host = new Map(); });
+    bodies.filter((b) => b.hw && shown(b)).forEach((h) => {
+      let best = null;
+      wins.forEach((w) => w.items.forEach((b) => {
+        const s = ov(h, b), sc = s > 0 ? [1, w.big ? 0 : 1, s] : [0, 0, -dist(h, b)];
+        if (!best || sc[0] > best.sc[0] || (sc[0] === best.sc[0] && (sc[1] > best.sc[1] || (sc[1] === best.sc[1] && sc[2] > best.sc[2]))))
+          best = { w, b, sc };
+      }));
+      if (!best) return;
+      best.w.items.push(h); best.w.host.set(h, best.b);
+    });
+  }
+  // the window spread out: the parts by explode(), each fitting with its host
+  function spreadWin(w) {
+    w.off = explode(w.items.filter((b) => !b.hw), SCH.spread);
+    w.items.forEach((b) => { if (b.hw) w.off.set(b, (w.off.get(w.host.get(b)) || [0, 0, 0]).slice()); });
+  }
+  // the fittings' list: one line a name (ObjectName), by category then name,
+  // numbered Ф1, Ф2 ... -- the code each fitting is labelled with in the windows
+  function hwList(wins) {
+    const by = new Map();
+    wins.forEach((w) => w.items.forEach((b) => { if (!b.hw) return;
+      const h = hwInfo.get(b.i) || {}, key = (h.category || "") + "\u0000" + (h.name || "");
+      if (!by.has(key)) by.set(key, { name: h.name || "", category: h.category || "", n: 0, wins: new Map(), items: [] });
+      const e = by.get(key); e.n++; e.items.push(b.i); e.wins.set(w.title, (e.wins.get(w.title) || 0) + 1); }));
+    const list = [...by.values()].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const code = new Map();
+    list.forEach((e, k) => { e.code = T("Ф") + (k + 1); e.items.forEach((i) => code.set(i, e.code)); });
+    return { list, code };
   }
   // spread the parts out without changing their order: first every part's
   // centre moves away from the window's centre by f times its distance --
@@ -1932,7 +2091,7 @@ const V = (() => {
     // hidden: colour -> segments, one stroke per colour
     const lines = { outline: [], crease: [], hidden: new Map() }, s = 1 / res, matsH = matColors();
     win.items.forEach((b) => {
-      const m = cam.mvpOf(b), F = featureEdges(b), hc = hiddenCol(matsH.get(b.layer) || "#cccccc");
+      const m = cam.mvpOf(b), F = featureEdges(b), hc = hiddenCol(schCol(b, matsH));
       if (!lines.hidden.has(hc)) lines.hidden.set(hc, []);
       const hid = lines.hidden.get(hc);
       for (let k = 0; k < F.length; k += 6) {
@@ -1951,7 +2110,8 @@ const V = (() => {
           const t0 = at / n, t1 = (at + r.n) / n; at += r.n;
           const P = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
           const p0 = P(t0), p1 = P(t1), seg = [p0[0] * s, p0[1] * s, p1[0] * s, p1[1] * s];
-          if (!r.v) { hid.push(seg); return; }
+          // a fitting's hidden edges would only be clutter, and so would the whole object's
+          if (!r.v) { if (!b.hw && !win.marks) hid.push(seg); return; }
           // outline: one side of the piece's middle is empty, or far behind it
           const mid = P((t0 + t1) / 2), dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
           const ox = -dy / dl * 2.5, oy = dx / dl * 2.5;
@@ -1975,7 +2135,7 @@ const V = (() => {
       const shade = (n) => norm([V[0] * n[0] + V[4] * n[1] + V[8] * n[2], V[1] * n[0] + V[5] * n[1] + V[9] * n[2],
                                  V[2] * n[0] + V[6] * n[1] + V[10] * n[2]]);
       // the faces in their material colours, lit as in the 3D view -- in the drawing too, under its ink
-      const colOf = (b, l) => { const c = hex(mats.get(b.layer) || "#cccccc"); l = Math.round(l * 40) / 40;
+      const colOf = (b, l) => { const c = hex(schCol(b, mats)); l = Math.round(l * 40) / 40;
         return "rgb(" + c.map((x) => Math.round(255 * x * l)).join(",") + ")"; };
       // The panels' order: two boxes apart have a plane between them, square to
       // an axis, and the one on the viewer's side of it is never hidden by the
@@ -2029,14 +2189,19 @@ const V = (() => {
             return;
           }
           let vis = false, zs = 0, lit = 0;
+          // a fitting's fine mesh would fill the PDF with triangles: of its faces only the
+          // triangles the depth buffer sees go in, and none under a quarter of a pixel (the
+          // face's stroke covers those)
           const polys = f.tris.map((v) => {
             const a = pr(m, T[3 * v], T[3 * v + 1], T[3 * v + 2]), q = pr(m, T[3 * v + 3], T[3 * v + 4], T[3 * v + 5]),
                   c = pr(m, T[3 * v + 6], T[3 * v + 7], T[3 * v + 8]);
             const cz = (a[2] + q[2] + c[2]) / 3;
-            if (!vis && ([a, q, c].some((p) => seen(p[0], p[1], p[2])) || seen((a[0] + q[0] + c[0]) / 3, (a[1] + q[1] + c[1]) / 3, cz))) vis = true;
+            const see = [a, q, c].some((p) => seen(p[0], p[1], p[2])) || seen((a[0] + q[0] + c[0]) / 3, (a[1] + q[1] + c[1]) / 3, cz);
+            if (see) vis = true;
+            if (b.hw && (!see || Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0])) < 0.5)) return null;
             zs += cz; lit += 0.42 + 0.58 * Math.abs(dot(shade([Nn[3 * v], Nn[3 * v + 1], Nn[3 * v + 2]]), Lv));
             return [a[0] * s, a[1] * s, q[0] * s, q[1] * s, c[0] * s, c[1] * s];
-          });
+          }).filter(Boolean);
           if (!vis || !polys.length) return;
           // a bore is seen from inside, in the shadow: a little darker than its walls would light
           inner.push({ rule: "nonzero", seam: true, z: zs / polys.length, col: colOf(b, 0.85 * lit / polys.length), polys });
@@ -2202,7 +2367,7 @@ const V = (() => {
     const mvpOf = (b) => { const o = win.off.get(b); return mul(pv, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, o[0], o[1], o[2], 1]); };
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
     bindAttrs(true);
-    win.items.forEach((b) => { const col = hex(mats.get(b.layer) || "#cccccc");
+    win.items.forEach((b) => { const col = hex(schCol(b, mats));
       gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, col[0], col[1], col[2], 1);
       gl.drawArrays(gl.TRIANGLES, b.tri0, b.triN); });
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -2231,13 +2396,15 @@ const V = (() => {
   // labels: the part's number from its program, else its model ID
   function winLabels(win, ctx, w, h, opt, mvpOf) {
     const ox = opt.x || 0, oy = opt.y || 0, fs = opt.font || 12, lab = [];
-    win.items.forEach((b) => {
-      const o = win.off.get(b), q = ctr(b).map((v, k) => v + o[k]), m = mvpOf(b);
+    // the overview is labelled by module, at the middle of each module's box, not part by part
+    (win.marks || win.items).forEach((b) => {
+      const o = win.marks ? [0, 0, 0] : win.off.get(b), q = ctr(b).map((v, k) => v + o[k]), m = mvpOf(win.marks ? win.items[0] : b);
       const pc = ctr(b), x = m[0] * pc[0] + m[4] * pc[1] + m[8] * pc[2] + m[12], y = m[1] * pc[0] + m[5] * pc[1] + m[9] * pc[2] + m[13],
             ww = m[3] * pc[0] + m[7] * pc[1] + m[11] * pc[2] + m[15];
       if (ww <= 0) return;
-      const inf = info.get(b.i) || {}, text = inf.nr || inf.id || T("тело ") + b.i;
-      lab.push({ ax: ox + (x / ww * 0.5 + 0.5) * w, ay: oy + (0.5 - y / ww * 0.5) * h, text, q });
+      const inf = info.get(b.i) || {}, text = b.text ? b.text : b.hw ? (SCH.hw && SCH.hw.code.get(b.i)) || "" : inf.nr || inf.id || T("тело ") + b.i;
+      if (!text) return;
+      lab.push({ ax: ox + (x / ww * 0.5 + 0.5) * w, ay: oy + (0.5 - y / ww * 0.5) * h, text, q, hw: b.hw });
     });
     ctx.font = "700 " + fs + "px Consolas, 'Cascadia Mono', monospace";
     const ph = Math.round(fs * 1.55), pad = Math.round(fs * 0.45);
@@ -2258,19 +2425,24 @@ const V = (() => {
         ctx.beginPath(); ctx.moveTo(l.ax, l.ay); ctx.lineTo(l.x + l.w / 2, l.y); ctx.stroke();
         ctx.fillStyle = "rgba(30,35,45,.8)"; ctx.beginPath(); ctx.arc(l.ax, l.ay, Math.max(1.5, fs / 6), 0, 7); ctx.fill();
       }
-      ctx.fillStyle = "rgba(255,255,255,.94)"; ctx.strokeStyle = "#1d2330"; ctx.lineWidth = Math.max(1, fs / 12);
-      const r = Math.round(fs * 0.35);
+      // a fitting's code: dark on its steel grey, round, so it never reads as a part's number
+      ctx.fillStyle = l.hw ? "#4b5563" : "rgba(255,255,255,.94)"; ctx.strokeStyle = "#1d2330"; ctx.lineWidth = Math.max(1, fs / 12);
+      const r = l.hw ? l.h / 2 : Math.round(fs * 0.35);
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(l.x, l.y, l.w, l.h, r) : ctx.rect(l.x, l.y, l.w, l.h); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#1d2330"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      ctx.fillStyle = l.hw ? "#ffffff" : "#1d2330"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
       ctx.fillText(l.text, l.x + l.w / 2, l.y + l.h / 2 + 1);
     });
     ctx.textAlign = "start";
   }
   function nrsOf(win) {
     const seen = new Map();
-    win.items.forEach((b) => { const inf = info.get(b.i) || {}, k = inf.nr || inf.id || "";
+    win.items.forEach((b) => { if (b.hw) return; const inf = info.get(b.i) || {}, k = inf.nr || inf.id || "";
       seen.set(k, (seen.get(k) || 0) + 1); });
     return [...seen.entries()].sort((a, b) => (a[0] || "").localeCompare(b[0] || "", undefined, { numeric: true }));
+  }
+  // the fittings in a window: [[list entry, count]], in the list's order
+  function hwOf(win) {
+    return (SCH.hw ? SCH.hw.list : []).map((e) => [e, e.wins.get(win.title) || 0]).filter(([, n]) => n);
   }
 
   // ---- the windows on screen
@@ -2282,12 +2454,15 @@ const V = (() => {
       w.home = w.big ? [0.62, 0.38] : [0.62 + Math.PI, 0.62];
       return Object.assign(w, { yaw: old ? old.yaw : w.home[0], pitch: old ? old.pitch : w.home[1], zoom: 1 }); })   // always fitted: the wheel scrolls the page of windows
       .map((w) => Object.assign(w, { items: w.items.filter(shown) })).filter((w) => w.items.length);   // hidden layers: grouped, not drawn
-    if (!SCH.wins.length) { grid.append(el("div", "schnote", T("Все слои скрыты — показать нечего."))); return; }
+    if (!SCH.wins.length) { SCH.hw = null; grid.append(el("div", "schnote", T("Все слои скрыты — показать нечего."))); return; }
+    attachHw(SCH.wins);
+    SCH.hw = hwList(SCH.wins);
     SCH.wins.forEach((w) => {
-      w.off = explode(w.items, SCH.spread);
+      spreadWin(w);
       const box = el("div", "schwin" + (w.big && SCH.wins.length > 1 ? " big" : ""));
       const h = el("h4", null, w.title[0].toUpperCase() + w.title.slice(1));
-      h.append(el("span", "n", nrsOf(w).map(([k, n]) => k + (n > 1 ? "×" + n : "")).join(", ")));
+      h.append(el("span", "n", nrsOf(w).map(([k, n]) => k + (n > 1 ? "×" + n : "")).concat(
+        hwOf(w).map(([e, n]) => e.code + (n > 1 ? "×" + n : ""))).join(", ")));
       const cv2 = document.createElement("canvas");
       box.append(h, cv2); grid.append(box);
       w.cv = cv2;
@@ -2300,8 +2475,22 @@ const V = (() => {
       cv2.addEventListener("pointerup", () => { d = null; cv2.classList.remove("drag"); schemePaint(w); });
       cv2.addEventListener("dblclick", () => { w.yaw = w.home[0]; w.pitch = w.home[1]; schemePaint(w); });
     });
+    // the fittings' list, after the windows: what the PDF's last page holds
+    if (SCH.hw.list.length) {
+      const box = el("div", "schwin hwlist"), tab = el("table", "hwtab"), hr = el("tr");
+      box.append(el("h4", null, T("Фурнитура")));
+      [T("Поз."), T("Наименование"), T("Категория"), T("Кол-во"), T("Где")].forEach((t) => hr.append(el("th", null, t)));
+      tab.append(hr);
+      SCH.hw.list.forEach((e) => {
+        const tr = el("tr");
+        tr.append(el("td", "code", e.code), el("td", null, e.name || T("без имени")), el("td", null, e.category || "—"),
+                  el("td", "q", e.n), el("td", "w", [...e.wins].map(([t, n]) => t + (n > 1 ? " ×" + n : "")).join("; ")));
+        tab.append(tr);
+      });
+      box.append(tab); grid.append(box);
+    }
     const mats = matColors(), leg = $("schLeg"); leg.replaceChildren();
-    const used = new Set(SCH.wins.flatMap((w) => w.items.map((b) => b.layer)));
+    const used = new Set(SCH.wins.flatMap((w) => w.items.filter((b) => !b.hw).map((b) => b.layer)));
     const bandLeg = $("schBandLeg"); bandLeg.replaceChildren();
     const inWins = new Set(SCH.wins.flatMap((w) => w.items.map((b) => b.i)));
     const bs = showBands ? bands.filter((x) => inWins.has(x.i)) : [];
@@ -2310,6 +2499,8 @@ const V = (() => {
       s4.append(sw, document.createTextNode(T("кромка — один из двух торцов"))); bandLeg.append(s4); }
     mats.forEach((c, n) => { if (!used.has(n)) return; const s2 = el("span"); const sw = el("i", "sw"); sw.style.background = c;
       s2.append(sw, document.createTextNode(n || T("без слоя"))); leg.append(s2); });
+    if (SCH.hw.list.length) { const s5 = el("span"), sw = el("i", "sw"); sw.style.background = HW_COL;
+      s5.append(sw, document.createTextNode(T("фурнитура"))); leg.append(s5); }
     requestAnimationFrame(() => SCH.wins.forEach((w) => schemePaint(w)));
   }
   function schemePaint(w, ss) {
@@ -2340,7 +2531,7 @@ const V = (() => {
   }
   document.querySelectorAll("#schMode button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   setMode(SCH.mode);
-  $("schSpread").oninput = (e) => { SCH.spread = +e.target.value; SCH.wins.forEach((w) => { w.off = explode(w.items, SCH.spread); schemePaint(w); }); };
+  $("schSpread").oninput = (e) => { SCH.spread = +e.target.value; SCH.wins.forEach((w) => { spreadWin(w); schemePaint(w); }); };
   let schRO = null;
   new ResizeObserver(() => { if (!SCH.on) return; clearTimeout(schRO); schRO = setTimeout(() => SCH.wins.forEach((w) => schemePaint(w)), 80); }).observe($("schgrid"));
 
@@ -2350,13 +2541,66 @@ const V = (() => {
     const btn = $("schPdf"); btn.disabled = true; btn.textContent = "PDF…";
     try {
       const PW = 2339, PH = 1654, M = 60, side = 430, mats = matColors(), pages = [];
-      for (let k = 0; k < SCH.wins.length; k++) {
-        const w = SCH.wins[k], g = new SvgCtx(PW, PH);
+      const hwl = SCH.hw ? SCH.hw.list : [], rowH = 50, top = M + 130, perPage = Math.floor((PH - top - M - 120) / rowH);
+      // the first page: the whole object as it stands, every shown part and fitting, not spread out
+      const all = bodies.filter(shown), mods = new Map();
+      all.forEach((b) => { const m = moduleOf(b); if (!mods.has(m)) mods.set(m, { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], n: 0, hw: 0 });
+        const e = mods.get(m); if (b.hw) e.hw++; else e.n++;
+        for (let a = 0; a < 3; a++) { e.lo[a] = Math.min(e.lo[a], b.lo[a]); e.hi[a] = Math.max(e.hi[a], b.hi[a]); } });
+      const mkeys = [...mods.keys()].sort((a, b) => (a || 1e9) - (b || 1e9));
+      const ov = { key: "all", title: T("общий вид"), items: all, off: new Map(all.map((b) => [b, [0, 0, 0]])),
+                   yaw: 0.62, pitch: 0.38, zoom: 1,
+                   marks: mods.size > 1 ? mkeys.map((m) => {
+                     // where the module is: the median of its parts' centres (a long top shared
+                     // with the rest does not pull it off), on the module's front
+                     const cs = all.filter((b) => !b.hw && moduleOf(b) === m).map(ctr), e = mods.get(m);
+                     const med = (k) => { const v = cs.map((c) => c[k]).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : (e.lo[k] + e.hi[k]) / 2; };
+                     const p = [med(0), med(1), e.hi[2]];
+                     return { text: m ? T("Модуль ") + m : T("без модуля"), lo: p, hi: p };
+                   }) : [] };
+      const nPages = 1 + SCH.wins.length + Math.ceil(hwl.length / perPage);
+      let pageNo = 0;
+      const head = (g, title) => {
+        const k = pageNo++;
         g.fillStyle = "#ffffff"; g.fillRect(0, 0, PW, PH);
         g.fillStyle = "#1d2330"; g.font = "600 44px 'Segoe UI', sans-serif"; g.textBaseline = "alphabetic";
-        g.fillText(T("Заказ ") + report.name + T(" · схема сборки · ") + w.title, M, M + 34);
+        g.fillText(T("Заказ ") + report.name + T(" · схема сборки · ") + title, M, M + 34);
         g.fillStyle = "#6b7380"; g.font = "28px 'Segoe UI', sans-serif";
-        g.fillText(T("Лист ") + (k + 1) + T(" из ") + SCH.wins.length + " · " + report.checked_at, M, M + 78);
+        g.fillText(T("Лист ") + (k + 1) + T(" из ") + nPages + " · " + report.checked_at, M, M + 78);
+      };
+      const cut = (g, t, wmax) => { t = String(t || ""); if (g.measureText(t).width <= wmax) return t;
+        while (t.length > 1 && g.measureText(t + "…").width > wmax) t = t.slice(0, -1); return t + "…"; };
+      {
+        const g = new SvgCtx(PW, PH);
+        head(g, ov.title);
+        const vx = M, vy = M + 110, vw = PW - 2 * M - side - 30, vh = PH - vy - M - 60;
+        g.strokeStyle = "#d5dae2"; g.lineWidth = 2; g.strokeRect(vx - 1, vy - 1, vw + 2, vh + 2);
+        renderWin(ov, g, vw, vh, { vector: true, res: 1, lw: 2, font: 30, x: vx, y: vy });
+        // what the following pages hold, module by module, and the materials
+        let ty = vy + 10;
+        const tx = PW - M - side;
+        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Состав"), tx, ty + 24); ty += 56;
+        mkeys.forEach((m) => {
+          const e = mods.get(m), wins = SCH.wins.filter((w) => w.items.some((b) => moduleOf(b) === m && !b.hw));
+          const dr = wins.filter((w) => !w.big).length;
+          g.fillStyle = "#1d2330"; g.font = "600 26px 'Segoe UI', sans-serif"; g.fillText(m ? T("Модуль ") + m : T("без модуля"), tx, ty); ty += 36;
+          g.fillStyle = "#4a5260"; g.font = "24px 'Segoe UI', sans-serif";
+          g.fillText(plural(e.n, "деталь", "детали", "деталей") + (dr ? ", " + plural(dr, "ящик", "ящика", "ящиков") : "") +
+                     (e.hw ? T(", фурнитура: ") + e.hw : ""), tx, ty); ty += 48;
+        });
+        ty = Math.max(ty + 10, vy + vh - 250);
+        g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Материалы"), tx, ty); ty += 44;
+        const usedAll = [...new Set(all.filter((b) => !b.hw).map((b) => b.layer))].sort();
+        const sw = (col, label) => { g.fillStyle = col; g.fillRect(tx, ty - 22, 28, 28); g.strokeStyle = "#555555"; g.lineWidth = 1.5;
+          g.strokeRect(tx, ty - 22, 28, 28); g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(label, tx + 42, ty); ty += 40; };
+        usedAll.forEach((n) => sw(mats.get(n) || "#cccccc", n || T("без слоя")));
+        if (all.some((b) => b.hw)) sw(HW_COL, T("фурнитура"));
+        pages.push(g.svg("297mm", "209.8mm"));
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      for (let k = 0; k < SCH.wins.length; k++) {
+        const w = SCH.wins[k], g = new SvgCtx(PW, PH);
+        head(g, w.title);
         const vx = M, vy = M + 110, vw = PW - 2 * M - side - 30, vh = PH - vy - M - 60;
         g.strokeStyle = "#d5dae2"; g.lineWidth = 2; g.strokeRect(vx - 1, vy - 1, vw + 2, vh + 2);
         renderWin(w, g, vw, vh, { vector: true, res: 1, lw: 2, font: 30, x: vx, y: vy });
@@ -2372,13 +2616,25 @@ const V = (() => {
           let name = partName(nr); while (name && g.measureText(name).width > side - 130) name = name.slice(0, -2);
           g.fillText(name, tx + 120, ty); ty += 38;
         });
+        // this window's fittings, by their codes; the whole list is the last page
+        const wh = hwOf(w);
+        if (wh.length && ty <= vy + vh - 330) {
+          ty += 14; g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Фурнитура"), tx, ty); ty += 44;
+          wh.forEach(([e, n]) => {
+            if (ty > vy + vh - 290) return;
+            g.fillStyle = "#1d2330"; g.font = "700 26px Consolas, monospace"; g.fillText(e.code + (n > 1 ? " ×" + n : ""), tx, ty);
+            g.font = "24px 'Segoe UI', sans-serif"; g.fillStyle = "#4a5260"; g.fillText(cut(g, e.name || T("без имени"), side - 130), tx + 120, ty); ty += 38;
+          });
+        }
         ty = vy + vh - 250;
         g.fillStyle = "#1d2330"; g.font = "600 30px 'Segoe UI', sans-serif"; g.fillText(T("Материалы"), tx, ty); ty += 44;
-        const used = [...new Set(w.items.map((b) => b.layer))].sort();
-        used.forEach((n) => {
-          g.fillStyle = mats.get(n) || "#cccccc"; g.fillRect(tx, ty - 22, 28, 28); g.strokeStyle = "#555555"; g.lineWidth = 1.5;
+        const used = [...new Set(w.items.filter((b) => !b.hw).map((b) => b.layer))].sort();
+        const swatch = (col, label) => {
+          g.fillStyle = col; g.fillRect(tx, ty - 22, 28, 28); g.strokeStyle = "#555555"; g.lineWidth = 1.5;
           g.strokeRect(tx, ty - 22, 28, 28);
-          g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(n || T("без слоя"), tx + 42, ty); ty += 40; });
+          g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(label, tx + 42, ty); ty += 40; };
+        used.forEach((n) => swatch(mats.get(n) || "#cccccc", n || T("без слоя")));
+        if (wh.length) swatch(HW_COL, T("фурнитура"));
         // the banding, when this window has any
         const mineI = new Set(w.items.map((b) => b.i)), wb = showBands ? bands.filter((x) => mineI.has(x.i)) : [];
         [[wb.some((x) => x.sure), T("кромка"), false], [wb.some((x) => !x.sure), T("кромка — один из двух торцов"), true]].forEach(([has, label, maybe]) => {
@@ -2388,6 +2644,39 @@ const V = (() => {
           g.fillStyle = "#1d2330"; g.font = "24px 'Segoe UI', sans-serif"; g.fillText(label, tx + 42, ty); ty += 40; });
         pages.push(g.svg("297mm", "209.8mm"));     // a hair under the page, or a blank page follows
         await new Promise((r) => setTimeout(r, 0));     // let the button repaint between pages
+      }
+      // the last page: the fittings of the whole order, one line a name, as many pages as it takes
+      if (hwl.length) {
+        const cols = [[T("Поз."), 0, 140], [T("Наименование"), 140, 760], [T("Категория"), 900, 380],
+                      [T("Кол-во"), 1280, 170], [T("Где"), 1450, PW - 2 * M - 1450]];
+        for (let at = 0; at < hwl.length; at += perPage) {
+          const g = new SvgCtx(PW, PH);
+          head(g, T("фурнитура"));
+          let y = top;
+          g.fillStyle = "#f3f5f8"; g.fillRect(M, y, PW - 2 * M, rowH);
+          g.font = "600 26px 'Segoe UI', sans-serif"; g.fillStyle = "#4a5260";
+          cols.forEach(([t, x, wd]) => { g.textAlign = t === T("Кол-во") ? "right" : "start";
+            g.fillText(t, M + x + (g.textAlign === "right" ? wd - 16 : 16), y + 34); });
+          g.textAlign = "start"; y += rowH;
+          hwl.slice(at, at + perPage).forEach((e) => {
+            g.strokeStyle = "#e1e5eb"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(M, y + rowH); g.lineTo(PW - M, y + rowH); g.stroke();
+            const cells = [e.code, e.name || T("без имени"), e.category || "—", String(e.n),
+                           [...e.wins].map(([t, n]) => t + (n > 1 ? " ×" + n : "")).join("; ")];
+            cells.forEach((t, c) => {
+              const [, x, wd] = cols[c];
+              g.font = c === 0 ? "700 26px Consolas, monospace" : c === 3 ? "600 26px 'Segoe UI', sans-serif" : "26px 'Segoe UI', sans-serif";
+              g.fillStyle = c === 4 ? "#6b7380" : "#1d2330";
+              g.textAlign = c === 3 ? "right" : "start";
+              g.fillText(cut(g, t, wd - 32), M + x + (c === 3 ? wd - 16 : 16), y + 34);
+            });
+            g.textAlign = "start"; y += rowH;
+          });
+          if (at + perPage >= hwl.length) {      // the total under the last line
+            g.font = "600 26px 'Segoe UI', sans-serif"; g.fillStyle = "#1d2330";
+            g.fillText(T("Всего: ") + hwl.reduce((s, e) => s + e.n, 0) + T(" шт., позиций: ") + hwl.length, M + 16, y + 44);
+          }
+          pages.push(g.svg("297mm", "209.8mm"));
+        }
       }
       // the server prints the SVG pages with Edge: lines, fills and text stay vector
       const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + SvgCtx.esc(report.name + T(" - схема сборки.pdf").replace(/\.pdf$/, "")) +

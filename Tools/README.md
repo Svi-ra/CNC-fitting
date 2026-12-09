@@ -1429,7 +1429,7 @@ also usable alone:
 | --- | --- |
 | `check_banding.py` | the programs' banding marks against the cut list, read as `gh_brep2mpr` lays them down |
 | `check_mpr.py` | each program on its own (see [Quick start](#quick-start)) |
-| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings (Ø15 Rastex housings need no mate), banding (`Banding` / `BandType` / `Bbox` XDATA) and banding on closed edges, grooves a thin panel stands in |
+| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings (Ø15 Rastex housings need no mate, nor two through bores of one diameter up to 3 mm apart — confirmats of neighbouring modules), banding (`Banding` / `BandType` / `Bbox` XDATA) and banding on closed edges, grooves a thin panel stands in |
 
 The model is read from the DXF by `dwg_dump.py` with this file's own ACIS
 reader — no Rhino. The XDATA the Rhino app writes on each body comes with
@@ -1444,15 +1444,23 @@ A body OCCT cannot rebuild, or a Python without OCCT, falls back to
 `mapbox-earcut`; with neither a body is drawn as its box. The dump records
 its mesher, and one meshed by earcut is read again once OCCT is there.
 
+Hardware (hinges, handles, legs, runners …) comes as meshes — polyface
+`POLYLINE` or `MESH` — on the `furnitura` layer, named by `ObjectName` and
+`Category`. `dwg_dump.py` reads them as `{"type": "Mesh"}`, cut along every
+edge sharper than 30° so the view draws those edges; `check_model.py` keeps
+them, and anything on a fittings layer, out of the part checks and hands
+them to the page as `model3d.hardware`. The dump carries a `version`; a
+cached one older than the reader is read again.
+
 `check_order_ui.py` — or the desktop shortcut `make_desktop_shortcut.ps1`
 makes — shows the same in the browser: the model in 3D above the findings
 (an orthographic camera, as in the scheme),
-layers to hide, banded edges drawn on, three section planes (**Сечения**,
+layers and modules to hide, fittings in grey, banded edges drawn on, three section planes (**Сечения**,
 one per axis, each with its own side, all three at once if wanted), a
 camera that snaps to front, back, side, top or bottom within about 6°,
 and **Схема сборки**: the parts
 exploded apart without leaving their assembly order, coloured by material,
-labelled with their cut-list numbers, a window per module (`mod-1`,
+labelled with their cut-list numbers and the fittings with `Ф1`, `Ф2` …, a window per module (`mod-1`,
 `mod-2` … in the ID) and per drawer (`OpenType` = `sertar`), and a PDF of
 it, a window per page, drawn with an orthographic camera. The scheme has a
 colour mode and a technical-drawing mode (outline, visible and hidden

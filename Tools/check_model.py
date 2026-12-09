@@ -36,7 +36,9 @@ Checks (messages in Russian, for the shop):
       both hold
     * a bore that opens onto another part has a coaxial bore there (pairs of
       fittings); marks under 1.5 mm deep are left out, and so are Ø15
-      Rastex housings, whose bolt goes into the other part's edge
+      Rastex housings, whose bolt goes into the other part's edge, and two
+      through bores of one diameter up to 3 mm apart (confirmats of two
+      modules side by side, screwed in towards each other off one axis)
   model <-> cut list
     * every cut-list line has its bodies, by material (= layer), name (= ID
       without "-N") and size; their count is cant.; no body is left over
@@ -55,6 +57,11 @@ Checks (messages in Russian, for the shop):
       the bores in its programs, face and back together. Lines that share
       name and size (two identical-looking dividers) split the bodies
       between them by this bore set.
+
+Fittings -- hinges, handles, legs, runners ... -- are meshes (or bodies) on
+a fittings layer ("furnitura"), each named by its ObjectName. They are not
+parts: none of the checks above sees them. They go to the 3D view and to
+the assembly scheme, and the scheme lists them on its last page.
 
 Rhino cuts a cylinder at its seam into two faces; the halves share both end
 points and are counted once. Coaxial bores across a gap are never merged
@@ -101,6 +108,14 @@ MARK_DEPTH = 1.5    # mm: shallower bores are marks, not fittings
 COAX = 0.1          # mm: axes closer than this are one bore
 NEAR = 3.0          # mm: closer than this but not coaxial -> misaligned
 NO_MATE = (15.0,)   # mm: bore diameters that need no mating bore (Ø15: the Rastex connector housing)
+# the layers that hold the fittings, not panels: "furnitura" in the shop's models
+HW_LAYER = re.compile(r"furnitur|feronerie|fitting|hardware|фурнитур", re.I)
+
+
+def is_hardware(o):
+    """A fitting, not a panel: on a fittings layer, or a mesh (a panel is
+    always a solid)."""
+    return o.get("type") == "Mesh" or bool(HW_LAYER.search(o.get("layer") or ""))
 
 # ---------------------------------------------------------------------------
 # Rhino
@@ -204,9 +219,11 @@ def dump_model(model, timeout=180):
             data = json.load(fh)
         # a dump without meshes, or meshed by earcut, is made again when it
         # now can be (by OCCT)
-        stale = _open_reader_for(model) and DD.mesher() is not None and (
-            (DD.mesher() == "occt" and data.get("mesher") != "occt") or
-            any(o.get("bbox") and not o.get("mesh") for o in data.get("objects", [])))
+        # and a dump older than the reader (version 2: the fittings' meshes)
+        stale = _open_reader_for(model) and (data.get("version", 1) < getattr(DD, "VERSION", 1) or (
+            DD.mesher() is not None and (
+                (DD.mesher() == "occt" and data.get("mesher") != "occt") or
+                any(o.get("bbox") and not o.get("mesh") for o in data.get("objects", [])))))
         if not stale:
             return data, None
     why_open = None
@@ -308,6 +325,8 @@ def bodies(data):
     """Parts from the dump, plus findings about objects that are not."""
     parts, out, shifts = [], [], {}
     for i, o in enumerate(data.get("objects", [])):
+        if is_hardware(o):
+            continue                    # a fitting: see hardware()
         if "bbox" not in o:
             out.append(finding("warning", "solid", M("объект %s на слое «%s» — не тело, пропущен",
                                                      "obiectul %s de pe stratul „%s” nu e corp, omis",
@@ -348,6 +367,20 @@ def bodies(data):
             parts[-1]["plane"] = None
     out += shifted_planes(parts, shifts)
     return parts, out
+
+
+def hardware(data):
+    """The fittings, one entry an object: its index in the dump, name
+    (ObjectName, else ID, else the layer), category, layer and box in mm."""
+    out = []
+    for i, o in enumerate(data.get("objects", [])):
+        if not is_hardware(o) or "bbox" not in o:
+            continue
+        u = o.get("user", {})
+        name = (u.get("ObjectName") or "").strip() or re.sub(r"-\d+$", "", (u.get("ID") or o.get("name") or "").strip())
+        out.append({"i": i, "name": name, "category": (u.get("Category") or "").strip(),
+                    "layer": o.get("layer"), "bb": o["bbox"]})
+    return out
 
 
 def signature(p):
@@ -1203,13 +1236,19 @@ def check_mates(parts):
                 for b in parts:
                     if b is a or not _on_surface(b, end, 0.1):
                         continue
-                    best = None
+                    best, mate = None, None
                     for h2 in b["holes"]:
                         if abs(abs(_dot(h["axis"], h2["axis"])) - 1) > 1e-3:
                             continue
                         d = _axis_dist(h, h2)
                         if best is None or d < best:
-                            best = d
+                            best, mate = d, h2
+                    if h["thru"] and mate is not None and mate["thru"] and best <= NEAR and \
+                            abs(h["r"] - mate["r"]) < 0.05:
+                        # two through bores of one size, facing each other a little apart: the
+                        # confirmats of two modules side by side, screwed in towards each other
+                        # and kept off one axis on purpose
+                        continue
                     what = M("Ø%g глубиной %g в %s выходит на %s", "Ø%g adâncime %g în %s iese pe %s",
                              "Ø%g, %g deep, in %s opens onto %s", 2 * h["r"], round(h["L"], 2), label(a), label(b))
                     if best is None or best > NEAR:
@@ -1387,7 +1426,8 @@ def collect(order, data=None, banding=None):
             "reader": data.get("reader") or "rhino",
             "assigned": {nr: len(v) for nr, v in assigned.items()},
             "glb": glb, "glb_approx": approx,
-            "body_list": [body_entry(p, nr_of.get(p["i"]), line_of, progs) for p in parts]}
+            "body_list": [body_entry(p, nr_of.get(p["i"]), line_of, progs) for p in parts],
+            "hardware": hardware(data)}
 
 
 def body_entry(p, nr, line_of, progs):
@@ -1465,8 +1505,10 @@ def write_glb(data, dst):
         meshes.append({"name": o.get("user", {}).get("ID") or "body-%d" % i,
                        "primitives": [{"attributes": {"POSITION": len(accessors) - 2},
                                        "indices": len(accessors) - 1}]})
-        nodes.append({"name": "body-%d" % i, "mesh": len(meshes) - 1,
-                      "extras": {"i": i, "id": o.get("user", {}).get("ID"), "layer": o.get("layer")}})
+        ex = {"i": i, "id": o.get("user", {}).get("ID"), "layer": o.get("layer")}
+        if is_hardware(o):
+            ex["hw"] = True
+        nodes.append({"name": "body-%d" % i, "mesh": len(meshes) - 1, "extras": ex})
     binary = b"".join(bin_parts)
     gltf = {"asset": {"version": "2.0", "generator": "CNC-fitting check_model.py"},
             "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes,

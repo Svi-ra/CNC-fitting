@@ -33,6 +33,11 @@ bores: centre point "c" on the axis, "axis", "r", extent "t0".."t1" along the
 axis from "c") and mesh {"v": [x, y, z, ...], "f": [a, b, c, ...]}, each
 face meshed on its own so its outline is an open edge of the mesh.
 
+The fittings (hinges, handles, legs, runners ...) come as meshes, not solids:
+a polyface POLYLINE or a MESH becomes {"type": "Mesh"} with no bores, its
+user text with ObjectName, and its triangles cut into smooth patches along
+the edges sharper than CREASE, so the view draws those edges as lines.
+
 Usage:
     python dwg_dump.py model.dxf out.json
 """
@@ -72,6 +77,9 @@ def mesher():
 
 APPDATA = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "CNC-fitting")
 SOLID_TYPES = ("3DSOLID", "BODY", "REGION")
+MESH_TYPES = ("POLYLINE", "MESH")     # polyface meshes and AutoCAD meshes: the fittings
+VERSION = 2          # of the dump: 2 reads the fittings' meshes; a cached older dump is made again
+CREASE = 30.0        # degrees: a mesh is cut along its edges sharper than this, so they show as lines
 
 
 # ---------------------------------------------------------------------------
@@ -157,25 +165,153 @@ def read_dxf(path):
     """The same list for a DXF, through dxf2mpr's own reader."""
     entities, _blocks, acds = D.parse_structure(D.read_tags(path))
     out = []
-    for e in entities:
+    for k, e in enumerate(entities):
+        if e.type in MESH_TYPES:
+            mesh = _polyface(entities, k) if e.type == "POLYLINE" else _mesh_entity(e)
+            if mesh:
+                out.append(((e.first(5) or "").strip(), e.layer or "0", _xdata(e), "MESH", mesh))
+            continue
         if e.type not in SOLID_TYPES:
             continue
         handle = (e.first(5) or "").strip()
         sat = D.acis_sat_text(e)
         data = sat.encode("latin-1", errors="replace") if sat else acds.get(handle)
-        user, group = {}, None
-        for c, v in e.tags:
-            if c == 1002:
-                if v.strip() == "{":
-                    group = []
-                else:
-                    if group is not None and len(group) == 2 and group[0] not in user:
-                        user[group[0]] = group[1]
-                    group = None
-            elif c == 1000 and group is not None:
-                group.append(v)
-        out.append((handle, e.layer or "0", user, e.type, data))
+        out.append((handle, e.layer or "0", _xdata(e), e.type, data))
     return out
+
+
+def _xdata(e):
+    """The entity's XDATA as key/value pairs: Rhino writes each user string
+    as a {key value} brace group."""
+    user, group = {}, None
+    for c, v in e.tags:
+        if c == 1002:
+            if v.strip() == "{":
+                group = []
+            else:
+                if group is not None and len(group) == 2 and group[0] not in user:
+                    user[group[0]] = group[1]
+                group = None
+        elif c == 1000 and group is not None:
+            group.append(v)
+    return user
+
+
+def _polyface(entities, k):
+    """A polyface mesh (POLYLINE flag 64) and the VERTEX entities after it:
+    vertices (flag 192) and face records (flag 128, 1-based indices in
+    71..74, negative where the edge is hidden)."""
+    if not entities[k].ints(70) & 64:
+        return None
+    pts, faces = [], []
+    for e in entities[k + 1:]:
+        if e.type != "VERTEX":
+            break
+        fl = e.ints(70)
+        if fl & 128 and not fl & 64:
+            idx = [abs(e.ints(c)) for c in (71, 72, 73, 74)]
+            idx = [i - 1 for i in idx if i]
+            if len(idx) >= 3:
+                faces.append(idx)
+        else:
+            pts.append((e.num(10), e.num(20), e.num(30)))
+    return _triangles(pts, faces)
+
+
+def _mesh_entity(e):
+    """An AutoCAD MESH: the vertex count in 92 and as many points in 10/20/30,
+    then the face list size in 93 and 90s, each face "n, i1 .. in"."""
+    pts, flat, mode, left, cur = [], [], None, 0, None
+    for c, v in e.tags:
+        if c == 92 and mode is None:
+            mode, left = "v", int(float(v))
+        elif mode == "v" and c in (10, 20, 30):
+            cur = [float(v)] if c == 10 else (cur or []) + [float(v)]
+            if c == 30 and len(cur) == 3:
+                pts.append(tuple(cur))
+                left -= 1
+                if left <= 0:
+                    mode = "v-done"
+        elif c == 93 and mode == "v-done":
+            mode, left = "f", int(float(v))
+        elif c == 90 and mode == "f" and left > 0:
+            flat.append(int(float(v)))
+            left -= 1
+    faces, j = [], 0
+    while j < len(flat):
+        n = flat[j]
+        if n < 3 or j + 1 + n > len(flat):
+            break
+        faces.append(flat[j + 1:j + 1 + n])
+        j += 1 + n
+    return _triangles(pts, faces)
+
+
+def _triangles(pts, faces):
+    """Polygons fanned into triangles: {"v": [...], "f": [...]}, or None."""
+    f, n = [], len(pts)
+    for poly in faces:
+        poly = [i for j, i in enumerate(poly) if 0 <= i < n and (j == 0 or i != poly[j - 1])]
+        if len(poly) > 1 and poly[0] == poly[-1]:
+            poly.pop()
+        for j in range(1, len(poly) - 1):
+            f += [poly[0], poly[j], poly[j + 1]]
+    if not f:
+        return None
+    v = []
+    for p in pts:
+        v += [round(p[0], 3), round(p[1], 3), round(p[2], 3)]
+    return {"v": v, "f": f}
+
+
+def crease_split(mesh, angle=CREASE):
+    """The mesh cut into its smooth patches: triangles that share an edge and
+    bend less than `angle` stay joined, every patch gets vertices of its own.
+    The viewer draws a body's lines as each patch's open edges -- for a
+    fitting, its outline and its sharp edges."""
+    v, f = mesh["v"], mesh["f"]
+    key, ids = {}, []
+    for k in range(0, len(v), 3):            # weld first: a mesh may repeat its points
+        ids.append(key.setdefault((round(v[k], 2), round(v[k + 1], 2), round(v[k + 2], 2)), len(key)))
+    tris, nrm = [], []
+    for k in range(0, len(f), 3):
+        a, b, c = f[k], f[k + 1], f[k + 2]
+        if len({ids[a], ids[b], ids[c]}) < 3:
+            continue
+        p, q, r = v[3 * a:3 * a + 3], v[3 * b:3 * b + 3], v[3 * c:3 * c + 3]
+        n = D.vcross(D.vsub(q, p), D.vsub(r, p))
+        ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+        if ln < 1e-12:
+            continue
+        tris.append((a, b, c))
+        nrm.append((n[0] / ln, n[1] / ln, n[2] / ln))
+    up = list(range(len(tris)))
+
+    def root(x):
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+    edges = {}
+    for t, (a, b, c) in enumerate(tris):
+        for e in ((ids[a], ids[b]), (ids[b], ids[c]), (ids[c], ids[a])):
+            edges.setdefault((min(e), max(e)), []).append(t)
+    cos = math.cos(math.radians(angle))
+    for ts in edges.values():
+        if len(ts) == 2:
+            n1, n2 = nrm[ts[0]], nrm[ts[1]]
+            if n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] > cos:
+                up[root(ts[0])] = root(ts[1])
+    out_v, out_f, new = [], [], {}
+    for t, tri in enumerate(tris):
+        r = root(t)
+        for a in tri:
+            k = (r, ids[a])
+            if k not in new:
+                new[k] = len(out_v) // 3
+                out_v += v[3 * a:3 * a + 3]
+            out_f.append(new[k])
+    return {"v": out_v, "f": out_f} if out_f else None
 
 
 def acis_records(data):
@@ -504,6 +640,15 @@ def dump(src, with_mesh=True):
     for handle, layer, user, kind, data in items:
         rec = {"type": "Brep" if kind == "3DSOLID" else kind, "layer": layer, "name": "",
                "user": user, "handle": handle}
+        if kind == "MESH":
+            # a fitting: no ACIS, the mesh is all there is
+            vs = data["v"]
+            rec.update({"type": "Mesh", "bbox": [[min(vs[0::3]), min(vs[1::3]), min(vs[2::3])],
+                                                  [max(vs[0::3]), max(vs[1::3]), max(vs[2::3])]],
+                        "solid": _closed(data), "volume": None, "cylinders": [],
+                        "mesh": crease_split(data) if with_mesh else None})
+            objects.append(rec)
+            continue
         recs = acis_records(data)
         shapes = D.build_shapes(recs) if recs else []
         if not shapes:
@@ -541,7 +686,7 @@ def dump(src, with_mesh=True):
         rec.update({"bbox": [lo, hi], "solid": _closed(mesh) if mesh else kind == "3DSOLID",
                     "volume": None, "cylinders": cyls, "mesh": mesh})
         objects.append(rec)
-    return {"source": os.path.abspath(src), "imported": True, "units": "Millimeters",
+    return {"source": os.path.abspath(src), "imported": True, "units": "Millimeters", "version": VERSION,
             "reader": "libredwg+dxf2mpr" if ext == ".dwg" else "dxf2mpr",
             "mesher": mesher() if with_mesh else None, "objects": objects}
 
