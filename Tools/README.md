@@ -1445,8 +1445,10 @@ A body OCCT cannot rebuild, or a Python without OCCT, falls back to
 its mesher, and one meshed by earcut is read again once OCCT is there.
 
 Hardware (hinges, handles, legs, runners …) comes as meshes — polyface
-`POLYLINE` or `MESH` — on the `furnitura` layer, named by `ObjectName` and
-`Category`. `dwg_dump.py` reads them as `{"type": "Mesh"}`, cut along every
+`POLYLINE` or `MESH` — on the `furnitura` layer, named by its `code`
+(else `objectName`, else `id`) and `category`. Attribute keys are read in
+any case; the standard writes them with a small letter, and a capital is
+reported (`check_format`). `dwg_dump.py` reads them as `{"type": "Mesh"}`, cut along every
 edge sharper than 30° so the view draws those edges; `check_model.py` keeps
 them, and anything on a fittings layer, out of the part checks and hands
 them to the page as `model3d.hardware`. The dump carries a `version`; a

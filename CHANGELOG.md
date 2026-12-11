@@ -9,6 +9,42 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.40.0] — 2026-12-11
+
+### Added
+
+- **Raster assembly PDF.** A „Вектор | Растр“ switch by the PDF button,
+  kept between visits. Raster draws each window's parts as one 300 dpi
+  picture: the faces from the GPU, each pixel its nearest face (no painter's
+  order to get wrong, no triangles in the file), the strokes over them as on
+  the vector page; the headers, tags, lists and legends stay text. On
+  1863-df: 1.8 MB against the vector's 2.5 MB.
+- **The attributes' spelling** (`attr`, warning). The standard writes every
+  attribute key with a small letter (`objectName`, `openType`, `id`, `code`,
+  `hardware`); keys with a capital are one warning for the model, each key
+  counted with its standard form (`ObjectName → objectName ×45`). Also: a
+  standard key in another case (`objectname`), one warning a key; fittings
+  with no `code`, one warning; a name in a panel's `hardware` not in quotes,
+  one warning a panel. Every fitting is to carry its `code`.
+
+### Changed
+
+- **Attributes are read in any case** (`ObjectName` and `objectName` alike),
+  so models in the old spelling check as before, with the warning above.
+- **A fitting is listed by its `code`**, else `objectName`, else `id`
+  (1863-ii: „Foot M6 adjustable“, was „Crapodina“).
+- The attribute names in the findings are written as the standard writes
+  them: `hardware`, `code`, `bandType`, `id`.
+
+### Fixed
+
+- **False „no fastener“ warnings for adjustable feet.** A `hardware` entry
+  with its name unquoted (`Foot M6 adjustable:2,"Rastex 15":3`) was skipped,
+  and a foot was not taken for a glide. Unquoted names are read, and
+  `foot`, `picior`, `ножк`, `опор` count against the edge bores that open
+  onto the floor. On 1863-ii the sides 1A and 2A are clean. A fastener the
+  model also draws as fittings of the same name is listed once, not twice.
+
 ## [0.39.0] — 2026-12-11
 
 ### Added

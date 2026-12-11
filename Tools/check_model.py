@@ -211,6 +211,35 @@ def _open_reader_for(model):
     return DD is not None and (ext == ".dxf" or (ext == ".dwg" and bool(DD.dwgread())))
 
 
+class Attrs(dict):
+    """A body's attributes, as written, read by the key in any case: the
+    standard writes every key with a small letter ("objectName"), older
+    models with a capital ("ObjectName") -- both are read, the capitals are
+    reported (check_format). The key as written wins over another case."""
+    def _k(self, k):
+        if dict.__contains__(self, k) or not isinstance(k, str):
+            return k
+        lk = k.lower()
+        return next((x for x in self if isinstance(x, str) and x.lower() == lk), k)
+
+    def get(self, k, d=None):
+        return dict.get(self, self._k(k), d)
+
+    def __getitem__(self, k):
+        return dict.__getitem__(self, self._k(k))
+
+    def __contains__(self, k):
+        return dict.__contains__(self, self._k(k))
+
+
+def attrs_any_case(data):
+    """Every object's attributes made Attrs, in place; the data back."""
+    for o in (data or {}).get("objects", []):
+        if not isinstance(o.get("user"), Attrs):
+            o["user"] = Attrs(o.get("user") or {})
+    return data
+
+
 def dump_model(model, timeout=180):
     """(data, None) or (None, why not). The open reader first, Rhino after."""
     dst = cache_path(model)
@@ -370,14 +399,16 @@ def bodies(data):
 
 
 def hardware(data):
-    """The fittings, one entry an object: its index in the dump, name
-    (ObjectName, else ID, else the layer), category, layer and box in mm."""
+    """The fittings, one entry an object: its index in the dump, name (its
+    code -- the `code` attribute -- else objectName, else id,
+    else the layer), category, layer and box in mm."""
     out = []
     for i, o in enumerate(data.get("objects", [])):
         if not is_hardware(o) or "bbox" not in o:
             continue
         u = o.get("user", {})
-        name = (u.get("ObjectName") or "").strip() or re.sub(r"-\d+$", "", (u.get("ID") or o.get("name") or "").strip())
+        code = str(u.get("code") or "").strip()
+        name = code or (u.get("ObjectName") or "").strip() or re.sub(r"-\d+$", "", (u.get("ID") or o.get("name") or "").strip())
         out.append({"i": i, "name": name, "category": (u.get("Category") or "").strip(),
                     "layer": o.get("layer"), "bb": o["bbox"]})
     return out
@@ -386,21 +417,22 @@ def hardware(data):
 # The fasteners a panel is put together with, written by the Rhino app on the
 # panel (Fitted = true, Category = Panel) as its `Hardware` XDATA:
 # "Rastex 15":2,"Rastex 15":2,"Confirmat L50":5 -- a name and a count per
-# joint, the same name again for the next joint (`,` or `;` between them).
+# joint, the same name again for the next joint (`,` or `;` between them);
+# the name is quoted, but not always (Foot M6 adjustable:2,"Rastex 15":3).
 # They go into the hardware list, and those the bores show are counted
 # against them: a Rastex is its Ø15 housing in the face, a confirmat its
 # Ø4.5-5 bore in the edge, a dowel its Ø8 bore in the edge -- one that does
 # not run into a Ø15 housing, which would be the Rastex bolt's channel, and
-# opens onto another part; a glide (crapodină, "Crapodina_8x25") its bore in
-# the edge that opens onto no part -- the floor -- of the diameter its name
-# gives (8 when it gives none).
+# opens onto another part; a glide or an adjustable foot (crapodină,
+# "Crapodina_8x25", "Foot M6 adjustable") its bore in the edge that opens onto
+# no part -- the floor -- of the diameter its name gives (8 when it gives none).
 # (pattern, bore kind, diameters or None: from the name, where the bore opens:
 # "part", "free" or None: anywhere)
 FASTENER_BORES = (
     (re.compile(r"rastex|minifix|excentric|eccentric|эксцентрик", re.I), "V", (15.0,), None),
     (re.compile(r"confirmat|конфирмат", re.I), "H", (4.5, 5.0), None),
     (re.compile(r"[sș]cant|шкант|dowel|dibl", re.I), "H", (8.0,), "part"),
-    (re.compile(r"crapodin|подпятник|glide", re.I), "H", None, "free"),
+    (re.compile(r"crapodin|подпятник|glide|\bfoot|picior|ножк|опор", re.I), "H", None, "free"),
 )
 GLIDE_DIA = 8.0     # mm: a glide's bore when its name gives no size
 
@@ -435,8 +467,9 @@ def _into_housing(h, p):
 def fasteners_of(u):
     """{name: count} of a panel's `Hardware` attribute."""
     out = collections.Counter()
-    for name, n in re.findall(r'"([^"]+)"\s*:\s*(\d+)', u.get("Hardware") or ""):
-        out[name.strip()] += int(n)
+    for q, bare, n in re.findall(r'(?:"([^"]+)"|([^",;:]+))\s*:\s*(\d+)', u.get("Hardware") or ""):
+        if (q or bare).strip():
+            out[(q or bare).strip()] += int(n)
     return out
 
 
@@ -465,8 +498,98 @@ def check_attributes(parts, data):
         out.append(finding("warning", "attr", M("атрибута %s нет у %d из %d деталей (%s) — модель нужно обновить",
                                                 "atributul %s lipsește la %d din %d piese (%s) — modelul trebuie actualizat",
                                                 "the %s attribute is missing from %d of %d parts (%s) — the model is to be updated",
-                                                key, len(miss), len(parts), names),
+                                                std_key(key), len(miss), len(parts), names),
                            bodies=[p["i"] for p in miss]))
+    return out
+
+
+# The attributes' spelling, the same in every model. The standard writes every
+# key with a small letter: "objectName", "openType", "id", "code" -- a key
+# that starts with a capital (ObjectName, ID) is read all the same, but
+# reported, so the models are brought to one form; so is a standard key in
+# another case ("objectname"), a fitting with no code (the fittings' list is
+# by it) and a name in hardware not in quotes.
+def std_key(k):
+    """The key as the standard writes it: a small first letter, all small
+    when the key is all capitals ("ObjectName" -> "objectName", "ID" -> "id")."""
+    return k.lower() if k.isupper() else k[:1].lower() + k[1:]
+
+
+ATTR_NAMES = tuple(std_key(a) for a in PANEL_ATTRS + ("Code", "Hardware"))
+
+
+def _hw_label(o):
+    u = o.get("user", {})
+    return (u.get("objectName") or "").strip() or re.sub(r"-\d+$", "", (u.get("id") or "").strip()) or \
+        str(u.get("code") or "").strip() or (o.get("layer") or "?")
+
+
+def _obj_label(o):
+    return _hw_label(o) if is_hardware(o) else (o.get("user", {}).get("id") or "?")
+
+
+def _some(names):
+    """"a ×2, b" -- the distinct names, counted, the first four."""
+    c = collections.Counter(names)
+    out = ", ".join(n + (" ×%d" % k if k > 1 else "") for n, k in sorted(c.items())[:4])
+    return out + (" …" if len(c) > 4 else "")
+
+
+def check_format(parts, data):
+    """The attributes as they are written: keys with a capital (one warning
+    for the model, every such key counted), a standard key in another case
+    (one a key), fittings with no code (one) and a name in hardware not in
+    quotes (one a panel)."""
+    objs, out = data.get("objects", []), []
+    caps = collections.Counter()                 # key as written -> objects
+    capped = []
+    canon = {a.lower(): a for a in ATTR_NAMES}
+    bad = collections.defaultdict(list)          # (as written, standard) -> object indices
+    for i, o in enumerate(objs):
+        mine = False
+        for k in o.get("user", {}):
+            if not isinstance(k, str) or not k:
+                continue
+            if k[0].isupper():
+                caps[k] += 1
+                mine = True
+            elif k.lower() in canon and k != canon[k.lower()]:
+                bad[(k, canon[k.lower()])].append(i)
+        if mine:
+            capped.append(i)
+    if caps:
+        keys = sorted(caps, key=lambda k: (-caps[k], k))
+        what = ", ".join("%s → %s ×%d" % (k, std_key(k), caps[k]) for k in keys[:8]) + (" …" if len(keys) > 8 else "")
+        out.append(finding("warning", "attr", M("ключи атрибутов с большой буквы у %d объектов: %s — по стандарту ключ пишется "
+                                                "с маленькой буквы, модель нужно обновить",
+                                                "chei de atribute cu majusculă la %d obiecte: %s — după standard cheia se scrie "
+                                                "cu literă mică, modelul trebuie actualizat",
+                                                "attribute keys starting with a capital on %d objects: %s — the standard writes "
+                                                "a key with a small letter, the model is to be updated",
+                                                len(capped), what), bodies=capped))
+    for (k, std), idx in sorted(bad.items()):
+        out.append(finding("warning", "attr", M("атрибут «%s» записан как «%s» у %d объектов (%s) — модель нужно привести к «%s»",
+                                                "atributul «%s» este scris «%s» la %d obiecte (%s) — modelul trebuie adus la «%s»",
+                                                "the %s attribute is written \"%s\" on %d objects (%s) — the model is to use \"%s\"",
+                                                std, k, len(idx), _some(_obj_label(objs[i]) for i in idx), std), bodies=idx))
+    hw = [i for i, o in enumerate(objs) if is_hardware(o) and "bbox" in o]
+    nocode = [i for i in hw if not str(objs[i].get("user", {}).get("code") or "").strip()]
+    if nocode:
+        out.append(finding("warning", "attr", M("у %d из %d элементов фурнитуры нет атрибута code (%s) — в списке фурнитуры они идут "
+                                                "по objectName или id, модель нужно обновить",
+                                                "%d din %d elemente de feronerie nu au atributul code (%s) — în lista de feronerie apar "
+                                                "după objectName sau id, modelul trebuie actualizat",
+                                                "%d of %d fittings have no code attribute (%s) — the hardware list names them by "
+                                                "objectName or id, the model is to be updated",
+                                                len(nocode), len(hw), _some(_hw_label(objs[i]) for i in nocode)), bodies=nocode))
+    for p in parts:
+        unq = sorted({n.strip() for n in re.findall(r'(?:^|[,;])\s*([^",;:\s][^",;:]*?)\s*:\s*\d+',
+                                                    objs[p["i"]].get("user", {}).get("hardware") or "")})
+        if unq:
+            out.append(finding("warning", "attr", M("%s: в атрибуте hardware имя без кавычек (%s) — модель нужно обновить: \"имя\":количество",
+                                                    "%s: în atributul hardware un nume fără ghilimele (%s) — modelul trebuie actualizat: \"nume\":cantitate",
+                                                    "%s: a name without quotes in the hardware attribute (%s) — the model is to be updated: \"name\":count",
+                                                    label(p), ", ".join(unq)), bodies=[p["i"]]))
     return out
 
 
@@ -484,11 +607,11 @@ def check_fasteners(parts, data):
         bored = [p for p in parts if any(h["kind"] == kind and any(abs(2 * h["r"] - d) < 0.15 for d in dias or (GLIDE_DIA,))
                                          and h["L"] >= MARK_DEPTH for _rx, kind, dias, _o in FASTENER_BORES for h in p["holes"])]
         if bored:
-            out.append(finding("warning", "fastener", M("в модели нет атрибута Hardware ни у одной детали, а под крепёж сверлят %d — "
+            out.append(finding("warning", "fastener", M("в модели нет атрибута hardware ни у одной детали, а под крепёж сверлят %d — "
                                                         "крепёж не попадёт в список фурнитуры, модель нужно обновить",
-                                                        "modelul nu are atributul Hardware la nicio piesă, iar pentru feronerie se găuresc %d — "
+                                                        "modelul nu are atributul hardware la nicio piesă, iar pentru feronerie se găuresc %d — "
                                                         "feroneria nu va intra în listă, modelul trebuie actualizat",
-                                                        "no part of the model has the Hardware attribute, but %d are bored for fasteners — "
+                                                        "no part of the model has the hardware attribute, but %d are bored for fasteners — "
                                                         "they will be missing from the hardware list, the model is to be updated", len(bored)),
                                bodies=[p["i"] for p in bored]))
         return out
@@ -508,14 +631,14 @@ def check_fasteners(parts, data):
             hole = (M("Ø%g в пласть", "Ø%g în față", "Ø%g into the face", dias[0]) if kind == "V" else
                     M("Ø%g в торец", "Ø%g în cant", "Ø%g into the edge", dias[0]))
             if what is None:
-                msg = M("%s: %d отв. %s, а в атрибуте Hardware крепежа для них нет — в список фурнитуры он не попадёт",
-                        "%s: %d găuri %s, iar atributul Hardware nu are feronerie pentru ele — nu va intra în lista de feronerie",
-                        "%s: %d bores %s, but its Hardware attribute names no fastener for them — it will be missing from the hardware list",
+                msg = M("%s: %d отв. %s, а в атрибуте hardware крепежа для них нет — в список фурнитуры он не попадёт",
+                        "%s: %d găuri %s, iar atributul hardware nu are feronerie pentru ele — nu va intra în lista de feronerie",
+                        "%s: %d bores %s, but its hardware attribute names no fastener for them — it will be missing from the hardware list",
                         label(p), bores, hole)
             else:
-                msg = M("%s: в Hardware %s, а отверстий %s — %d",
-                        "%s: în Hardware %s, iar găuri %s — %d",
-                        "%s: Hardware says %s, bores %s — %d",
+                msg = M("%s: в hardware %s, а отверстий %s — %d",
+                        "%s: în hardware %s, iar găuri %s — %d",
+                        "%s: hardware says %s, bores %s — %d",
                         label(p), what, hole, bores)
             out.append(finding("warning", "fastener", msg, bodies=[p["i"]]))
     return out
@@ -575,7 +698,7 @@ def finding(level, code, msg, part=None, file=None, bodies=()):
 
 
 def label(p):
-    return M("%s (%s)", "%s (%s)", "%s (%s)", p["id"] or M("без ID", "fără ID", "no ID"), p["layer"])
+    return M("%s (%s)", "%s (%s)", "%s (%s)", p["id"] or M("без id", "fără id", "no id"), p["layer"])
 
 
 # ---------------------------------------------------------------------------
@@ -1155,9 +1278,9 @@ def check_bands(lines, assigned, programs):
             if any(code) and types is None and p["btype"] not in (None, ""):
                 if ("type",) not in seen:
                     seen.add(("type",))
-                    out.append(finding("warning", "band", M("BandType «%s» в модели — не 4 кода, по одному на сторону",
-                                                            "BandType „%s” din model nu are 4 coduri, câte unul pe latură",
-                                                            "BandType \"%s\" in the model is not 4 codes, one per side",
+                    out.append(finding("warning", "band", M("bandType «%s» в модели — не 4 кода, по одному на сторону",
+                                                            "bandType „%s” din model nu are 4 coduri, câte unul pe latură",
+                                                            "bandType \"%s\" in the model is not 4 codes, one per side",
                                                             p["btype"]), nr, l["file"], bodies=[p["i"]]))
                 continue
             if types is None or g is None:
@@ -1380,9 +1503,9 @@ def check_self(parts, grooves=None):
             out.append(finding("error", "solid", M("тело %s не замкнуто", "corpul %s nu e închis", "body %s is not closed",
                                                    label(p)), bodies=[p["i"]]))
         if not p["id"]:
-            out.append(finding("warning", "attr", M("у тела на слое «%s» размером %s нет ID",
-                                                    "corpul de pe stratul „%s” de %s nu are ID",
-                                                    "the body on layer \"%s\", %s, has no ID",
+            out.append(finding("warning", "attr", M("у тела на слое «%s» размером %s нет id",
+                                                    "corpul de pe stratul „%s” de %s nu are id",
+                                                    "the body on layer \"%s\", %s, has no id",
                                                     p["layer"], "×".join("%g" % x for x in p["size"]))))
     by_layer = collections.defaultdict(set)
     for p in parts:
@@ -1615,6 +1738,7 @@ def collect(order, data=None, banding=None):
         if data is None:
             return {"status": "not_checked", "reason": why, "findings": out, "model": model,
                     "assigned": {}}
+    attrs_any_case(data)
     parts, f0 = bodies(data)
     out += f0
     for f in out:
@@ -1626,7 +1750,7 @@ def collect(order, data=None, banding=None):
     banding = banding or CB.collect(order)
     progs = {nr: v for nr, v in banding["programs"].items()}
     grooves = []
-    mine = check_self(parts, grooves) + check_attributes(parts, data) + check_fasteners(parts, data) + check_runners(parts, data)
+    mine = check_self(parts, grooves) + check_attributes(parts, data) + check_format(parts, data) + check_fasteners(parts, data) + check_runners(parts, data)
     for f in mine:
         f["file"] = model
     out += mine

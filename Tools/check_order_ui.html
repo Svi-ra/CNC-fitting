@@ -349,6 +349,9 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
               <span class="schleg" id="schBandLeg"></span>
               <span class="sp"></span>
               <span>окно: тянуть — вращать, колесо — листать окна, двойной клик — сброс</span>
+              <span class="seg" id="schPdfKind" title="Как PDF рисует детали: «Вектор» — линиями и заливками, текст и масштаб без потерь; «Растр» — картинкой 300 dpi с видеокарты: каждая точка — ближайшая грань, файл не растёт от сложной фурнитуры, подписи остаются текстом">
+                <button class="btn small" type="button" data-kind="vector">Вектор</button><button class="btn small" type="button" data-kind="raster">Растр</button>
+              </span>
               <button class="btn small primary" id="schPdf" title="Сохранить схему в PDF: окно на страницу A4, с подписями и списком деталей">PDF</button>
             </div>
             <div class="schgrid" id="schgrid"></div>
@@ -360,7 +363,7 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
           <span><i class="sw" style="background:var(--s-info)"></i>инфо</span>
           <span><i class="sw" style="background:var(--s-ok)"></i>без замечаний</span>
           <span><i class="sw" style="background:var(--s-none)"></i>нет в спецификации</span>
-          <span id="lgHw" class="hidden" title="Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя"><i class="sw" style="background:var(--s-hw)"></i>фурнитура</span>
+          <span id="lgHw" class="hidden" title="Петли, ручки, ножки, направляющие… — по атрибуту code; наведите курсор, чтобы увидеть имя"><i class="sw" style="background:var(--s-hw)"></i>фурнитура</span>
           <span id="lgBand" title="Кромка на торце детали — по коду Banding в модели"><i class="sw band"></i>кромка</span>
           <span id="lgMaybe" title="В паре торцов кромка только на одном, а какой из двух — не ясно: в модели нет плоскости детали, а программа не помогла (нет программы или отверстий)"><i class="sw band maybe"></i>кромка — один из двух торцов</span>
         </div></div>
@@ -445,6 +448,10 @@ const TR = {
     "деталей с замечаниями (с копиями)": "piese cu observații (cu copii)",
     "Источники": "Surse",
     "Чертёж": "Desen tehnic",
+    "Вектор": "Vector",
+    "Растр": "Raster",
+    "Как PDF рисует детали: «Вектор» — линиями и заливками, текст и масштаб без потерь; «Растр» — картинкой 300 dpi с видеокарты: каждая точка — ближайшая грань, файл не растёт от сложной фурнитуры, подписи остаются текстом":
+      "Cum desenează PDF-ul piesele: „Vector” — prin linii și umpluturi, textul și scara fără pierderi; „Raster” — ca imagine de 300 dpi de la placa video: fiecare punct este fața cea mai apropiată, fișierul nu crește din cauza feroneriei complicate, etichetele rămân text",
     "PDF не сохранён: ": "PDF-ul nu a fost salvat: ",
     "ошибка": "eroare",
     "предупреждение": "avertisment",
@@ -544,7 +551,7 @@ const TR = {
     "Всего:": "Total:",
     "шт., позиций:": "buc., poziții:",
     "· фурнитура:": "· feronerie:",
-    "Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя": "Balamale, mânere, picioare, glisiere… — după atributul ObjectName; treceți cu cursorul ca să vedeți numele",
+    "Петли, ручки, ножки, направляющие… — по атрибуту code; наведите курсор, чтобы увидеть имя": "Balamale, mânere, picioare, glisiere… — după atributul code; treceți cu cursorul ca să vedeți numele",
     "Модель без Rhino, 3D упрощённо": "Model fără Rhino, 3D simplificat",
     "Модель читается без Rhino": "Modelul se citește fără Rhino",
     "Модуль": "Modulul",
@@ -667,6 +674,10 @@ const TR = {
     "деталей с замечаниями (с копиями)": "parts with findings (copies counted)",
     "Источники": "Sources",
     "Чертёж": "Drawing",
+    "Вектор": "Vector",
+    "Растр": "Raster",
+    "Как PDF рисует детали: «Вектор» — линиями и заливками, текст и масштаб без потерь; «Растр» — картинкой 300 dpi с видеокарты: каждая точка — ближайшая грань, файл не растёт от сложной фурнитуры, подписи остаются текстом":
+      "How the PDF draws the parts: \"Vector\" — as lines and fills, text and scale lossless; \"Raster\" — as a 300 dpi picture from the graphics card: every point its nearest face, the file does not grow with intricate fittings, the labels stay text",
     "PDF не сохранён: ": "PDF not saved: ",
     "ошибка": "error",
     "предупреждение": "warning",
@@ -765,7 +776,7 @@ const TR = {
     "Всего:": "Total:",
     "шт., позиций:": "pcs, items:",
     "· фурнитура:": "· hardware:",
-    "Петли, ручки, ножки, направляющие… — по атрибуту ObjectName; наведите курсор, чтобы увидеть имя": "Hinges, handles, legs, runners… — by the ObjectName attribute; hover to see the name",
+    "Петли, ручки, ножки, направляющие… — по атрибуту code; наведите курсор, чтобы увидеть имя": "Hinges, handles, legs, runners… — by the code attribute; hover to see the name",
     "Модель без Rhino, 3D упрощённо": "Model without Rhino, simplified 3D",
     "Модель читается без Rhino": "Model read without Rhino",
     "Модуль": "Module",
@@ -1888,8 +1899,10 @@ const V = (() => {
   //   context and copied into 2D canvases; the PDF is one window a page.
   // =====================================================================
   const SCH_BAND = "#0b8f99";      // the banding in the scheme: the light theme's, the windows are white
-  const SCH = { on: false, spread: 0.7, wins: [], mode: "shade" };    // mode: shade (colours) | draw (technical drawing)
+  const SCH = { on: false, spread: 0.7, wins: [], mode: "shade",     // mode: shade (colours) | draw (technical drawing)
+                pdf: "vector" };                                    // pdf: how the PDF draws the parts, vector | raster
   try { if (localStorage.getItem("schMode") === "draw") SCH.mode = "draw"; } catch (e) {}
+  try { if (localStorage.getItem("schPdfKind") === "raster") SCH.pdf = "raster"; } catch (e) {}
   const PALETTE = ["#d9b38c", "#8fb3d9", "#a8cf8e", "#e39b9b", "#c3a6e0", "#e8cf6a", "#86cfc6", "#c9a48a", "#b0b8c4", "#e0a7c8"];
   let schFb = null, schTex = null, schDepth = null, schFw = 0, schFh = 0, schTimer = null;
   const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -1984,15 +1997,18 @@ const V = (() => {
   // the fittings' list: one line a name (ObjectName), by category then name,
   // numbered Ф1, Ф2 ... -- the code each fitting is labelled with in the windows.
   // After them the fasteners the panels name in their Hardware attribute
-  // (Rastex, confirmats ...): counted, in the window of their panel, not drawn.
+  // (Rastex, confirmats ...): counted, in the window of their panel, not drawn --
+  // but not one the model draws as fittings of the same name (the adjustable
+  // feet: in the sides' Hardware and drawn too), which would be counted twice.
   function hwList(wins) {
+    const drawn = new Set([...hwInfo.values()].map((h) => h.name).filter(Boolean));
     const by = new Map(), add = (key, name, category, n, w, i) => {
       if (!by.has(key)) by.set(key, { name, category, n: 0, wins: new Map(), items: [], fast: i == null });
       const e = by.get(key); e.n += n; if (i != null) e.items.push(i); e.wins.set(w.title, (e.wins.get(w.title) || 0) + n); };
     wins.forEach((w) => w.items.forEach((b) => {
       if (b.hw) { const h = hwInfo.get(b.i) || {};
         add("0\u0000" + (h.category || "") + "\u0000" + (h.name || ""), h.name || "", h.category || "", 1, w, b.i); return; }
-      (fastOf.get(b.i) || []).forEach((f) => add("1\u0000" + f.name, f.name, T("Присадка"), f.qty, w, null));
+      (fastOf.get(b.i) || []).forEach((f) => drawn.has(f.name) || add("1\u0000" + f.name, f.name, T("Присадка"), f.qty, w, null));
     }));
     const list = [...by.values()].sort((a, b) => a.fast - b.fast || a.category.localeCompare(b.category) ||
       a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -2128,8 +2144,9 @@ const V = (() => {
     return { view, pv, mvpOf, perM: 2 / (far - near) };    // perM: depth (NDC) per metre
   }
   // the window's strokes and (for the coloured PDF) its visible triangles, in CSS px
-  function vecScene(win, w, h, cam, res, mode) {
-    const fills = true;
+  // noFill: the strokes only (the raster PDF takes its faces from the GPU)
+  function vecScene(win, w, h, cam, res, mode, noFill) {
+    const fills = !noFill;
     const Wz = Math.max(1, Math.ceil(w * res)), Hz = Math.max(1, Math.ceil(h * res));
     const zb = new Float32Array(Wz * Hz).fill(Infinity), T = geo.tris, Nn = geo.nrms;
     const tri = [];      // projected triangles: x0 y0 z0 x1 y1 z1 x2 y2 z2 (zbuffer px), body, first vertex
@@ -2350,6 +2367,7 @@ const V = (() => {
     ctx.save(); ctx.translate(x0, y0);
     ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.fillStyle = mode === "draw" ? DRAW.paper : "#ffffff"; ctx.fillRect(0, 0, w, h);
+    if (sc.under) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(sc.under, 0, 0, w, h); }
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     const strokes = (segs, col, width, dash) => {
       if (!segs.length) return;
@@ -2437,6 +2455,11 @@ const V = (() => {
     fillRect(x, y, w, h) { const d = this._d; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._d = d; }
     strokeRect(x, y, w, h) { const d = this._d; this.beginPath(); this.rect(x, y, w, h); this.stroke(); this._d = d; }
     measureText(t) { this._m.font = this.font; return this._m.measureText(t); }
+    // a canvas as a picture: PNG, lossless -- the strokes stay sharp, and white paper packs small
+    drawImage(c, x, y, w, h) {
+      this.out.push('<image x="' + SvgCtx.n(x + this._tf[0]) + '" y="' + SvgCtx.n(y + this._tf[1]) + '" width="' + SvgCtx.n(w) +
+        '" height="' + SvgCtx.n(h) + '" preserveAspectRatio="none" href="' + c.toDataURL("image/png") + '"/>');
+    }
     fillText(t, x, y) {
       const anchor = { center: "middle", right: "end", end: "end" }[this.textAlign] || "start";
       const base = { middle: "central", top: "hanging", hanging: "hanging" }[this.textBaseline] || "alphabetic";
@@ -2455,15 +2478,35 @@ const V = (() => {
   function renderWin(win, ctx, w, h, opt) {
     opt = opt || {};
     const mode = opt.mode || SCH.mode;
+    if (opt.raster) {
+      // the raster PDF: the faces from the GPU, each pixel its nearest face (no painter's order to
+      // get wrong, no triangles in the file), the strokes over them as in the vector page, the
+      // whole flattened into one picture of opt.raster pixels a page pixel; the labels stay text
+      const k = opt.raster, cam = winCam(win, w, h), sc = vecScene(win, w, h, cam, opt.res || 1, mode, true);
+      sc.under = glWin(win, w, h, k, false);
+      const c = document.createElement("canvas"); c.width = sc.under.width; c.height = sc.under.height;
+      const cx = c.getContext("2d"); cx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
+      vecDraw(cx, sc, 0, 0, w, h, mode, opt.lw || 1);
+      ctx.drawImage(c, opt.x || 0, opt.y || 0, w, h);
+      return winLabels(win, ctx, w, h, Object.assign({}, opt, { vector: true }), cam.mvpOf);
+    }
     if (opt.vector || mode === "draw") {
       // the strokes as vectors; the PDF of the coloured scheme gets its triangles too
       const cam = winCam(win, w, h), res = opt.res || (opt.ss && opt.ss < 1.5 ? 0.75 : Math.min(2, window.devicePixelRatio || 1));
       vecDraw(ctx, vecScene(win, w, h, cam, res, mode), opt.x || 0, opt.y || 0, w, h, mode, opt.lw || 1);
       return winLabels(win, ctx, w, h, opt, cam.mvpOf);
     }
-    const ss = opt.ss || 2, W = Math.round(w * ss), H = Math.round(h * ss);
+    const img = glWin(win, w, h, opt.ss || 2, true), ox = opt.x || 0, oy = opt.y || 0;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, ox, oy, w, h);
+    winLabels(win, ctx, w, h, opt, winCam(win, w, h).mvpOf);
+  }
+  // the window's parts drawn by the GPU, w x h CSS px at ss pixels each, onto a new canvas;
+  // edges: the screen's thin edges too (the raster PDF strokes its own)
+  function glWin(win, w, h, ss, edges) {
     const max = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
-    if (W > max || H > max) return renderWin(win, ctx, w, h, Object.assign({}, opt, { ss: Math.max(1, Math.min(max / w, max / h) * 0.98) }));
+    if (Math.round(w * ss) > max || Math.round(h * ss) > max) ss = Math.max(1, Math.min(max / w, max / h) * 0.98);
+    const W = Math.round(w * ss), H = Math.round(h * ss);
     if (!schFb || schFw !== W || schFh !== H) {
       if (schFb) { gl.deleteFramebuffer(schFb); gl.deleteTexture(schTex); gl.deleteRenderbuffer(schDepth); }
       schFw = W; schFh = H;
@@ -2502,24 +2545,23 @@ const V = (() => {
         gl.uniform4f(prog.u.c, bc[0], bc[1], bc[2], 1); gl.drawArrays(gl.TRIANGLES, s.k0, s.n); });
       gl.uniform1f(prog.u.st, 0);
     }
-    bindAttrs(false);
-    win.items.forEach((b) => { gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.2, 0.23, 0.28, 1);
-      gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
-    // the fittings' hidden part, faint over what hides it: a handle behind its façade still shows
-    gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    win.items.forEach((b) => { if (!b.hw) return; gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.29, 0.33, 0.39, 0.55);
-      gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
-    gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
+    if (edges) {
+      bindAttrs(false);
+      win.items.forEach((b) => { gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.2, 0.23, 0.28, 1);
+        gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
+      // the fittings' hidden part, faint over what hides it: a handle behind its façade still shows
+      gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      win.items.forEach((b) => { if (!b.hw) return; gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.29, 0.33, 0.39, 0.55);
+        gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
+      gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     const px = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const img = new ImageData(W, H), row = W * 4;
     for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * row, (H - y) * row), y * row);
     const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H; tmp.getContext("2d").putImageData(img, 0, 0);
-    const ox = opt.x || 0, oy = opt.y || 0;
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(tmp, ox, oy, w, h);
-    winLabels(win, ctx, w, h, opt, mvpOf);
+    return tmp;
   }
   // labels: the part's number from its program, else its model ID
   function winLabels(win, ctx, w, h, opt, mvpOf) {
@@ -2686,6 +2728,13 @@ const V = (() => {
   }
   document.querySelectorAll("#schMode button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   setMode(SCH.mode);
+  function setPdfKind(k) {
+    SCH.pdf = k === "raster" ? "raster" : "vector";
+    try { localStorage.setItem("schPdfKind", SCH.pdf); } catch (e) {}
+    document.querySelectorAll("#schPdfKind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === SCH.pdf)));
+  }
+  document.querySelectorAll("#schPdfKind button").forEach((b) => b.onclick = () => setPdfKind(b.dataset.kind));
+  setPdfKind(SCH.pdf);
   $("schSpread").oninput = (e) => { SCH.spread = +e.target.value; SCH.wins.forEach((w) => { spreadWin(w); schemePaint(w); }); };
   let schRO = null;
   new ResizeObserver(() => { if (!SCH.on) return; clearTimeout(schRO); schRO = setTimeout(() => SCH.wins.forEach((w) => schemePaint(w)), 80); }).observe($("schgrid"));
@@ -2696,6 +2745,8 @@ const V = (() => {
     const btn = $("schPdf"); btn.disabled = true; btn.textContent = "PDF…";
     try {
       const PW = 2339, PH = 1654, M = 60, side = 430, mats = matColors(), pages = [];
+      // the parts: vectors, or (raster) a picture of 1.5 pixels a page pixel -- 300 dpi on A4
+      const look = SCH.pdf === "raster" ? { raster: 1.5 } : { vector: true };
       const hwl = SCH.hw ? SCH.hw.list : [], rowH = 50, top = M + 130, perPage = Math.floor((PH - top - M - 120) / rowH);
       // the first page: the whole object as it stands, every shown part and fitting, not spread out
       const all = bodies.filter(shown), mods = new Map();
@@ -2739,7 +2790,7 @@ const V = (() => {
         head(g, ov.title);
         const vx = M, vy = M + 110, vw = PW - 2 * M - side - 30, vh = PH - vy - M - 60;
         g.strokeStyle = "#d5dae2"; g.lineWidth = 2; g.strokeRect(vx - 1, vy - 1, vw + 2, vh + 2);
-        renderWin(ov, g, vw, vh, { vector: true, res: 1, lw: 2, font: 30, x: vx, y: vy });
+        renderWin(ov, g, vw, vh, Object.assign({ res: 1, lw: 2, font: 30, x: vx, y: vy }, look));
         // what the following pages hold, module by module, and the materials
         let ty = vy + 10;
         const tx = PW - M - side;
@@ -2767,7 +2818,7 @@ const V = (() => {
         head(g, w.title);
         const vx = M, vy = M + 110, vw = PW - 2 * M - side - 30, vh = PH - vy - M - 60;
         g.strokeStyle = "#d5dae2"; g.lineWidth = 2; g.strokeRect(vx - 1, vy - 1, vw + 2, vh + 2);
-        renderWin(w, g, vw, vh, { vector: true, res: 1, lw: 2, font: 30, x: vx, y: vy });
+        renderWin(w, g, vw, vh, Object.assign({ res: 1, lw: 2, font: 30, x: vx, y: vy }, look));
         // the parts in this window, and the materials
         let ty = vy + 10;
         const tx = PW - M - side;
