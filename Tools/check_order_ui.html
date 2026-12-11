@@ -451,7 +451,7 @@ const TR = {
     "Вектор": "Vector",
     "Растр": "Raster",
     "Как PDF рисует детали: «Вектор» — линиями и заливками, текст и масштаб без потерь; «Растр» — картинкой 300 dpi с видеокарты: каждая точка — ближайшая грань, файл не растёт от сложной фурнитуры, подписи остаются текстом":
-      "Cum desenează PDF-ul piesele: „Vector” — prin linii și umpluturi, textul și scara fără pierderi; „Raster” — ca imagine de 300 dpi de la placa video: fiecare punct este fața cea mai apropiată, fișierul nu crește din cauza feroneriei complicate, etichetele rămân text",
+      "Cum desenează PDF-ul piesele: „Vector” — prin linii și umpluturi, textul și scara fără pierderi; „Raster” — ca imagine de 300 dpi de la placa video: fiecare punct este fața cea mai apropiată, fișierul nu crește din cauza furniturii complicate, etichetele rămân text",
     "PDF не сохранён: ": "PDF-ul nu a fost salvat: ",
     "ошибка": "eroare",
     "предупреждение": "avertisment",
@@ -529,14 +529,16 @@ const TR = {
     "Материалы": "Materiale",
     "общий вид": "vedere generală",
     "Состав": "Componență",
-    ", фурнитура:": ", feronerie:",
+    ", фурнитура:": ", furnitură:",
     "Модули:": "Module:",
     "без модуля": "fără modul",
     "Показан модуль": "Modul afișat:",
     "все модули": "toate modulele",
     "»; двойной клик — только этот модуль": "”; dublu clic — doar acest modul",
-    "фурнитура": "feronerie",
-    "Фурнитура": "Feronerie",
+    "фурнитура": "furnitură",
+    "Фурнитура": "Furnitură",
+    "Список фурнитуры": "Lista de furnitură",
+    "список фурнитуры": "lista de furnitură",
     "Ф": "F",
     "без имени": "fără nume",
     "Поз.": "Poz.",
@@ -550,7 +552,7 @@ const TR = {
     "Где": "Unde",
     "Всего:": "Total:",
     "шт., позиций:": "buc., poziții:",
-    "· фурнитура:": "· feronerie:",
+    "· фурнитура:": "· furnitură:",
     "Петли, ручки, ножки, направляющие… — по атрибуту code; наведите курсор, чтобы увидеть имя": "Balamale, mânere, picioare, glisiere… — după atributul code; treceți cu cursorul ca să vedeți numele",
     "Модель без Rhino, 3D упрощённо": "Model fără Rhino, 3D simplificat",
     "Модель читается без Rhino": "Modelul se citește fără Rhino",
@@ -762,6 +764,8 @@ const TR = {
     "»; двойной клик — только этот модуль": "\"; double-click — this module only",
     "фурнитура": "hardware",
     "Фурнитура": "Hardware",
+    "Список фурнитуры": "Hardware list",
+    "список фурнитуры": "hardware list",
     "Ф": "H",
     "без имени": "unnamed",
     "Поз.": "Pos.",
@@ -2675,7 +2679,7 @@ const V = (() => {
     // the fittings' list, after the windows: what the PDF's last page holds
     if (SCH.hw.list.length) {
       const box = el("div", "schwin hwlist"), tab = el("table", "hwtab"), hr = el("tr");
-      box.append(el("h4", null, T("Фурнитура")));
+      box.append(el("h4", null, T("Список фурнитуры")));
       [T("Поз."), T("Наименование"), T("Категория"), T("Кол-во"), T("Где")].forEach((t) => hr.append(el("th", null, t)));
       tab.append(hr);
       SCH.hw.list.forEach((e) => {
@@ -2866,7 +2870,7 @@ const V = (() => {
                       [T("Кол-во"), 1280, 170], [T("Где"), 1450, PW - 2 * M - 1450]];
         for (let at = 0; at < hwl.length; at += perPage) {
           const g = new SvgCtx(PW, PH);
-          head(g, T("фурнитура"));
+          head(g, T("список фурнитуры"));
           let y = top;
           g.fillStyle = "#f3f5f8"; g.fillRect(M, y, PW - 2 * M, rowH);
           g.font = "600 26px 'Segoe UI', sans-serif"; g.fillStyle = "#4a5260";

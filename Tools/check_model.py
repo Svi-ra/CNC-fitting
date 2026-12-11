@@ -602,7 +602,7 @@ def check_format(parts, data):
     if lost:
         out.append(finding("warning", "attr", M("панели на слое фурнитуры «%s»: %d (%s) — слой панели должен быть её материалом, "
                                                 "иначе её не найти в спецификации; модель нужно исправить",
-                                                "panouri pe stratul de feronerie „%s”: %d (%s) — stratul panoului trebuie să fie materialul lui, "
+                                                "panouri pe stratul de furnitură „%s”: %d (%s) — stratul panoului trebuie să fie materialul lui, "
                                                 "altfel nu se găsește în specificație; modelul trebuie corectat",
                                                 "panels on the fittings layer \"%s\": %d (%s) — a panel's layer is its material, "
                                                 "or the cut list cannot match it; the model is to be fixed",
@@ -614,7 +614,7 @@ def check_format(parts, data):
     if quoted:
         out.append(finding("warning", "attr", M("код фурнитуры в кавычках у %d элементов (%s) — кавычки в значении code лишние, "
                                                 "модель нужно обновить",
-                                                "codul feroneriei între ghilimele la %d elemente (%s) — ghilimelele din valoarea code "
+                                                "codul furniturii între ghilimele la %d elemente (%s) — ghilimelele din valoarea code "
                                                 "sunt de prisos, modelul trebuie actualizat",
                                                 "the fitting's code in quotes on %d fittings (%s) — the quotes in the code value "
                                                 "do not belong, the model is to be updated",
@@ -624,7 +624,7 @@ def check_format(parts, data):
     if nocode:
         out.append(finding("warning", "attr", M("у %d из %d элементов фурнитуры нет атрибута code (%s) — в списке фурнитуры они идут "
                                                 "по objectName или id, модель нужно обновить",
-                                                "%d din %d elemente de feronerie nu au atributul code (%s) — în lista de feronerie apar "
+                                                "%d din %d elemente de furnitură nu au atributul code (%s) — în lista de furnitură apar "
                                                 "după objectName sau id, modelul trebuie actualizat",
                                                 "%d of %d fittings have no code attribute (%s) — the hardware list names them by "
                                                 "objectName or id, the model is to be updated",
@@ -656,8 +656,8 @@ def check_fasteners(parts, data):
         if bored:
             out.append(finding("warning", "fastener", M("в модели нет атрибута hardware ни у одной детали, а под крепёж сверлят %d — "
                                                         "крепёж не попадёт в список фурнитуры, модель нужно обновить",
-                                                        "modelul nu are atributul hardware la nicio piesă, iar pentru feronerie se găuresc %d — "
-                                                        "feroneria nu va intra în listă, modelul trebuie actualizat",
+                                                        "modelul nu are atributul hardware la nicio piesă, iar pentru furnitură se găuresc %d — "
+                                                        "furnitura nu va intra în listă, modelul trebuie actualizat",
                                                         "no part of the model has the hardware attribute, but %d are bored for fasteners — "
                                                         "they will be missing from the hardware list, the model is to be updated", len(bored)),
                                bodies=[p["i"] for p in bored]))
@@ -679,7 +679,7 @@ def check_fasteners(parts, data):
                     M("Ø%g в торец", "Ø%g în cant", "Ø%g into the edge", dias[0]))
             if what is None:
                 msg = M("%s: %d отв. %s, а в атрибуте hardware крепежа для них нет — в список фурнитуры он не попадёт",
-                        "%s: %d găuri %s, iar atributul hardware nu are feronerie pentru ele — nu va intra în lista de feronerie",
+                        "%s: %d găuri %s, iar atributul hardware nu are furnitură pentru ele — nu va intra în lista de furnitură",
                         "%s: %d bores %s, but its hardware attribute names no fastener for them — it will be missing from the hardware list",
                         label(p), bores, hole)
             else:
@@ -709,7 +709,7 @@ def check_runners(parts, data):
         return [finding("warning", "runner", M("в модели нет ни одной направляющей (glisiere), а боковин ящиков %d — "
                                                "направляющие не попадут в список фурнитуры",
                                                "modelul nu are nicio glisieră, iar laterale de sertar sunt %d — "
-                                               "glisierele nu vor intra în lista de feronerie",
+                                               "glisierele nu vor intra în lista de furnitură",
                                                "the model has no runner (glisiere) at all, but %d drawer sides — "
                                                "the runners will be missing from the hardware list", len(sides)),
                         bodies=[p["i"] for p in sides])]

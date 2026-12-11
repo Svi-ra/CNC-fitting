@@ -9,6 +9,15 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.41.1] — 2026-12-11
+
+### Changed
+
+- **Romanian: „furnitură“, not „feronerie“**, everywhere — the page, the
+  assembly PDF and the findings. The hardware list's heading and the PDF's
+  last page read „Lista de furnitură“ (Russian „Список фурнитуры“, English
+  „Hardware list“).
+
 ## [0.41.0] — 2026-12-11
 
 ### Added
