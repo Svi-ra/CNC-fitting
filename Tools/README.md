@@ -1429,7 +1429,7 @@ also usable alone:
 | --- | --- |
 | `check_banding.py` | the programs' banding marks against the cut list, read as `gh_brep2mpr` lays them down |
 | `check_mpr.py` | each program on its own (see [Quick start](#quick-start)) |
-| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings (Ø15 Rastex housings need no mate; a confirmat's through bore is mated at its confirmat end only, the head's end may lie against the next module), round `<112 Tasche>` pockets as bores, the fasteners a panel's `Hardware` attribute names against its bores (Rastex Ø15, confirmat Ø4.5–5, dowel Ø8 outside the housings), a runner fitting on every drawer side, banding (`Banding` / `BandType` / `Bbox` XDATA) and banding on closed edges, grooves a thin panel stands in |
+| `check_model.py` | the model against the cut list and the programs: bodies, sizes and counts, bores and coaxial fittings (Ø15 Rastex housings need no mate; a confirmat's through bore is mated at its confirmat end only, the head's end may lie against the next module), round `<112 Tasche>` pockets as bores, the fasteners a panel's `Hardware` attribute names against its bores (Rastex Ø15, confirmat Ø4.5–5, dowel Ø8 outside the housings onto another part, glide in an edge bore onto the floor), a runner fitting on every drawer side, the panels' required attributes (every model held to the latest standard), banding (`Banding` / `BandType` / `Bbox` XDATA) and banding on closed edges, grooves a thin panel stands in |
 
 The model is read from the DXF by `dwg_dump.py` with this file's own ACIS
 reader — no Rhino. The XDATA the Rhino app writes on each body comes with

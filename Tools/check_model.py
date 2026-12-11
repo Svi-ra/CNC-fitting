@@ -390,12 +390,32 @@ def hardware(data):
 # They go into the hardware list, and those the bores show are counted
 # against them: a Rastex is its Ø15 housing in the face, a confirmat its
 # Ø4.5-5 bore in the edge, a dowel its Ø8 bore in the edge -- one that does
-# not run into a Ø15 housing, which would be the Rastex bolt's channel.
+# not run into a Ø15 housing, which would be the Rastex bolt's channel, and
+# opens onto another part; a glide (crapodină, "Crapodina_8x25") its bore in
+# the edge that opens onto no part -- the floor -- of the diameter its name
+# gives (8 when it gives none).
+# (pattern, bore kind, diameters or None: from the name, where the bore opens:
+# "part", "free" or None: anywhere)
 FASTENER_BORES = (
-    (re.compile(r"rastex|minifix|excentric|eccentric|эксцентрик", re.I), "V", (15.0,)),
-    (re.compile(r"confirmat|конфирмат", re.I), "H", (4.5, 5.0)),
-    (re.compile(r"[sș]cant|шкант|dowel|dibl", re.I), "H", (8.0,)),
+    (re.compile(r"rastex|minifix|excentric|eccentric|эксцентрик", re.I), "V", (15.0,), None),
+    (re.compile(r"confirmat|конфирмат", re.I), "H", (4.5, 5.0), None),
+    (re.compile(r"[sș]cant|шкант|dowel|dibl", re.I), "H", (8.0,), "part"),
+    (re.compile(r"crapodin|подпятник|glide", re.I), "H", None, "free"),
 )
+GLIDE_DIA = 8.0     # mm: a glide's bore when its name gives no size
+
+
+def _name_dias(names):
+    """The diameters the names give ("Crapodina_8x25" -> 8), else GLIDE_DIA."""
+    out = {float(m.group(1).replace(",", ".")) for n in names
+           for m in [re.search(r"(\d+(?:[.,]\d+)?)\s*[xх×]\s*\d", n)] if m}
+    return tuple(sorted(out)) or (GLIDE_DIA,)
+
+
+def _opens_onto_part(h, p, parts):
+    """Whether an end of h that lies on p's surface lies on another part too."""
+    return any(_on_surface(p, end, 0.05) and any(b is not p and _on_surface(b, end, 0.1) for b in parts)
+               for end in (h["p0"], h["p1"]))
 
 
 def _into_housing(h, p):
@@ -427,23 +447,61 @@ def fasteners(data):
             for name, n in sorted(fasteners_of(o.get("user", {})).items())]
 
 
+# Every model is held to the latest standard: there are no older ones to
+# spare, and what a model lacks is to be added to it, not passed over. The
+# XDATA each panel carries (the Rhino app writes it):
+PANEL_ATTRS = ("ID", "ObjectName", "Category", "OpenType", "Fitted", "Banding", "BandType", "Bbox")
+
+
+def check_attributes(parts, data):
+    """The panels' attributes: one warning an attribute some panels lack,
+    with those panels -- the model is to be updated."""
+    objs, out = data.get("objects", []), []
+    for key in PANEL_ATTRS:
+        miss = [p for p in parts if not str(objs[p["i"]].get("user", {}).get(key) or "").strip()]
+        if not miss:
+            continue
+        names = ", ".join(label(p) for p in miss[:4]) + (" …" if len(miss) > 4 else "")
+        out.append(finding("warning", "attr", M("атрибута %s нет у %d из %d деталей (%s) — модель нужно обновить",
+                                                "atributul %s lipsește la %d din %d piese (%s) — modelul trebuie actualizat",
+                                                "the %s attribute is missing from %d of %d parts (%s) — the model is to be updated",
+                                                key, len(miss), len(parts), names),
+                           bodies=[p["i"] for p in miss]))
+    return out
+
+
 def check_fasteners(parts, data):
     """A panel's fasteners against its bores: as many Rastex as Ø15 housings,
     as many confirmats as Ø4.5-5 bores in the edge, as many dowels as Ø8
-    bores in the edge outside the Rastex housings -- also when the panel has
-    such bores and its `Hardware` says nothing of them, so they would be
-    missing from the hardware list."""
+    bores in the edge outside the Rastex housings that open onto another
+    part, as many glides as bores in the edge that open onto none -- also
+    when the panel has such bores and its `Hardware` says nothing of them, so
+    they would be missing from the hardware list."""
     out = []
     objs = data.get("objects", [])
-    if not any("Hardware" in o.get("user", {}) for o in objs):
-        return out                     # a model from before the attribute: nothing to hold the bores against
+    if not any("Hardware" in objs[p["i"]].get("user", {}) for p in parts):
+        # no panel has the attribute: the model is to be updated -- one warning, not one a bore kind a panel
+        bored = [p for p in parts if any(h["kind"] == kind and any(abs(2 * h["r"] - d) < 0.15 for d in dias or (GLIDE_DIA,))
+                                         and h["L"] >= MARK_DEPTH for _rx, kind, dias, _o in FASTENER_BORES for h in p["holes"])]
+        if bored:
+            out.append(finding("warning", "fastener", M("в модели нет атрибута Hardware ни у одной детали, а под крепёж сверлят %d — "
+                                                        "крепёж не попадёт в список фурнитуры, модель нужно обновить",
+                                                        "modelul nu are atributul Hardware la nicio piesă, iar pentru feronerie se găuresc %d — "
+                                                        "feroneria nu va intra în listă, modelul trebuie actualizat",
+                                                        "no part of the model has the Hardware attribute, but %d are bored for fasteners — "
+                                                        "they will be missing from the hardware list, the model is to be updated", len(bored)),
+                               bodies=[p["i"] for p in bored]))
+        return out
     for p in parts:
         u = objs[p["i"]].get("user", {})
         have = fasteners_of(u)
-        for rx, kind, dias in FASTENER_BORES:
+        for rx, kind, dias, opens in FASTENER_BORES:
             listed = {n: q for n, q in have.items() if rx.search(n)}
+            dias = dias or _name_dias(listed)
             bores = sum(1 for h in p["holes"] if h["kind"] == kind and any(abs(2 * h["r"] - d) < 0.15 for d in dias)
-                        and not (dias == (8.0,) and _into_housing(h, p)))
+                        and h["L"] >= MARK_DEPTH
+                        and not (opens and _into_housing(h, p))
+                        and (opens is None or _opens_onto_part(h, p, parts) == (opens == "part")))
             if sum(listed.values()) == bores:
                 continue
             what = ", ".join("%s ×%d" % kv for kv in sorted(listed.items())) or None
@@ -471,14 +529,20 @@ DRAWER_SIDE = re.compile(r"lateral|боков|\bside\b", re.I)
 
 def check_runners(parts, data):
     """Every drawer side has a runner on it: a runner fitting whose box,
-    2 mm wider, meets the side's. Only for a model that carries fittings
-    at all -- one from before them would have every side reported."""
+    2 mm wider, meets the side's. When the model has drawer sides and not
+    one runner, that is one warning for them all, not one a side."""
     hw = hardware(data)
-    if not hw:
-        return []
     runners = [h for h in hw if RUNNER.search(h["category"] or "") or RUNNER.search(h["name"] or "")]
     sides = [p for p in parts if (p["open"] or "").strip().lower() == "sertar"
              and DRAWER_SIDE.search((p["id"] or "") + " " + (p["name"] or ""))]
+    if sides and not runners:
+        return [finding("warning", "runner", M("в модели нет ни одной направляющей (glisiere), а боковин ящиков %d — "
+                                               "направляющие не попадут в список фурнитуры",
+                                               "modelul nu are nicio glisieră, iar laterale de sertar sunt %d — "
+                                               "glisierele nu vor intra în lista de feronerie",
+                                               "the model has no runner (glisiere) at all, but %d drawer sides — "
+                                               "the runners will be missing from the hardware list", len(sides)),
+                        bodies=[p["i"] for p in sides])]
     out, used = [], set()
     for p in sides:
         lo, hi = p["bb"][:3], p["bb"][3:]
@@ -1562,7 +1626,7 @@ def collect(order, data=None, banding=None):
     banding = banding or CB.collect(order)
     progs = {nr: v for nr, v in banding["programs"].items()}
     grooves = []
-    mine = check_self(parts, grooves) + check_fasteners(parts, data) + check_runners(parts, data)
+    mine = check_self(parts, grooves) + check_attributes(parts, data) + check_fasteners(parts, data) + check_runners(parts, data)
     for f in mine:
         f["file"] = model
     out += mine

@@ -9,6 +9,54 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.39.0] — 2026-12-11
+
+### Added
+
+- **Glides from the `Hardware` attribute.** `Crapodina_8x25` (also
+  `crapodin…`, `подпятник`, `glide`) is counted against its bores: a bore in
+  the panel's edge that opens onto no other part (the floor), of the diameter
+  its name gives (Ø8 when none). Dowels are now only the Ø8 edge bores that
+  open onto another part, so a glide's bore is no longer taken for a dowel.
+  On 1863-s the sides' 2 glides each, clean.
+- **Model attributes** (`attr`, warning): every panel carries `ID`,
+  `ObjectName`, `Category`, `OpenType`, `Fitted`, `Banding`, `BandType` and
+  `Bbox`; one warning an attribute, with the panels that lack it — the model
+  is to be updated. On 1863-o: `ObjectName` missing on all 18 parts.
+- **Main 3D view: Solid / X-ray / Wireframe.** X-ray draws the bodies faint
+  and see-through with every edge, wireframe the edges only, hidden ones too;
+  the selection stays solid with its edges on top. Kept between visits. The
+  buttons read in English in every language.
+- **Assembly PDF:** the overall view marks each drawer with the number its
+  page carries („ящик 2“), on its front.
+- **Assembly PDF:** a fitting's tag (Ф1, Ф2 …) is moved off the fitting,
+  away from the window's middle, with a leader back to it.
+
+### Changed
+
+- **Every model is held to the latest standard.** The checks no longer pass
+  over a model that predates an attribute or the fittings: a model with no
+  `Hardware` at all gets one warning for every panel bored for fasteners, a
+  model with drawer sides and not one runner one warning for all the sides
+  (1923-f: no runners for 12 sides). What is missing is to be added to the
+  model.
+- The fasteners' category and check are renamed: **Присадка / Gaurire /
+  Fitting** (was „крепёж“ / „feronerie de asamblare“ / „fasteners“),
+  „Присадка ↔ отверстия“.
+- The assembly PDF's header separates its parts with `|` instead of `·`.
+
+### Fixed
+
+- **Handles missing from the assembly PDF.** A small fitting's fine mesh
+  shrank to triangles under a quarter of a pixel, which are left out, and a
+  knob sunk 1 mm into its façade could be sorted behind it. The fittings are
+  now drawn after every panel (only what of them is seen goes in), a small
+  one (under 80 px on the page) as one outlined silhouette. A fitting the
+  parts all but hide — a handle behind its façade, as a drawer is seen from
+  behind — is dashed over them (not on the overall view, where the runners
+  would show through the sides); in the on-screen scheme its hidden edges
+  show faint. On 1863-df all 6 handles show.
+
 ## [0.38.0] — 2026-12-09
 
 ### Added

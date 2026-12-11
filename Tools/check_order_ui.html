@@ -143,6 +143,7 @@ html, body { height: 100%; }
 .viewer { overflow: hidden; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
 .vhead { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .vhead b { margin-right: 4px; }
+.vhead .vmode button { padding: 4px 9px; font-size: 13px; }
 .vhead .vlayers { flex: 1 1 auto; border: 0; padding: 0; min-width: 0; }
 .cv .legend { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); border: 1px solid var(--line); border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 88%, transparent); padding: 4px 10px; gap: 4px 10px; }
@@ -324,6 +325,9 @@ body:has(#result:not(.hidden)) .picker .recent { display: none; }
         <div class="vhead">
           <b>3D-модель</b>
           <div class="vlayers" id="vlayers" role="group" aria-label="Слои"></div>
+          <span class="seg vmode" id="vMode" title="Вид модели: Solid — тела, X-ray — тела полупрозрачные, видно всё внутри, Wireframe — только рёбра, и невидимые тоже">
+            <button type="button" data-mode="shade">Solid</button><button type="button" data-mode="xray">X-ray</button><button type="button" data-mode="wire">Wireframe</button>
+          </span>
           <button class="btn small" id="clipBtn" aria-pressed="false" title="Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу">Сечения</button>
           <button class="btn small" id="schemeBtn" aria-pressed="false" title="Схема сборки: детали разнесены, подписаны номером из программы присадки и окрашены по материалу; корпус каждого модуля (mod-1, mod-2 …) и каждый ящик — в своём окне">Схема сборки</button>
           <button class="vhelpbtn" type="button" aria-label="Как управлять видом" title="Клик по детали — к её замечаниям. Слой: клик — скрыть или показать, двойной клик — оставить только его. «Кромки» — показать или скрыть кромки. Левая кнопка — вращать (у осевого вида — спереди, сбоку, сверху — камера притягивается к нему), правая или Shift — сдвигать, колесо — масштаб, двойной клик — показать всё. Полоса под видом меняет его высоту.">?</button>
@@ -410,6 +414,8 @@ const TR = {
       "Schița de asamblare: piesele depărtate, numerotate ca în programele de găurire și colorate după material; corpul fiecărui modul (mod-1, mod-2 …) și fiecare sertar în fereastra sa",
     "Схема сборки": "Schița de asamblare",
     "Сечения": "Secțiuni",
+    "Вид модели: Solid — тела, X-ray — тела полупрозрачные, видно всё внутри, Wireframe — только рёбра, и невидимые тоже":
+      "Vederea modelului: Solid — corpurile, X-ray — corpurile semitransparente, se vede tot ce e înăuntru, Wireframe — doar muchiile, și cele ascunse",
     "Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу":
       "Plane de secțiune pe X, Y și Z: taie o parte din model ca să se vadă înăuntru; se pot porni mai multe deodată",
     "Включить или выключить плоскость": "Pornește sau oprește planul",
@@ -473,7 +479,7 @@ const TR = {
     "· кромка": "· cant",
     "· проверено": "· verificat",
     "· прочитана:": "· citit:",
-    "· схема сборки ·": "· schița de asamblare ·",
+    "| схема сборки |": "| schița de asamblare |",
     "в модели не найдена": "nu a fost găsită în model",
     "из": "din",
     "кромки на торцах деталей": "canturile pe muchiile pieselor",
@@ -529,9 +535,10 @@ const TR = {
     "Поз.": "Poz.",
     "Наименование": "Denumire",
     "Категория": "Categorie",
-    "крепёж": "feronerie de asamblare",
-    "Крепёж ↔ отверстия": "Feronerie de asamblare ↔ găuri",
+    "Присадка": "Gaurire",
+    "Присадка ↔ отверстия": "Gaurire ↔ găuri",
     "Направляющие ящиков": "Glisiere sertare",
+    "Атрибуты модели": "Atributele modelului",
     "Кол-во": "Cant.",
     "Где": "Unde",
     "Всего:": "Total:",
@@ -629,6 +636,8 @@ const TR = {
       "Assembly scheme: the parts exploded, labelled with their drilling-program numbers and coloured by material; each module's carcass (mod-1, mod-2 …) and each drawer in a window of its own",
     "Схема сборки": "Assembly scheme",
     "Сечения": "Sections",
+    "Вид модели: Solid — тела, X-ray — тела полупрозрачные, видно всё внутри, Wireframe — только рёбра, и невидимые тоже":
+      "Model look: Solid — the bodies, X-ray — the bodies see-through, everything inside shows, Wireframe — the edges only, hidden ones too",
     "Секущие плоскости по X, Y и Z: отсекают часть модели, чтобы заглянуть внутрь; можно включить несколько сразу":
       "Section planes across X, Y and Z: cut part of the model away to look inside; several can be on at once",
     "Включить или выключить плоскость": "Turn the plane on or off",
@@ -691,7 +700,7 @@ const TR = {
     "· кромка": "· banding",
     "· проверено": "· checked",
     "· прочитана:": "· read:",
-    "· схема сборки ·": "· assembly scheme ·",
+    "| схема сборки |": "| assembly scheme |",
     "в модели не найдена": "not found in the model",
     "из": "of",
     "кромки на торцах деталей": "the banding on the part edges",
@@ -747,9 +756,10 @@ const TR = {
     "Поз.": "Pos.",
     "Наименование": "Name",
     "Категория": "Category",
-    "крепёж": "fasteners",
-    "Крепёж ↔ отверстия": "Fasteners ↔ bores",
+    "Присадка": "Fitting",
+    "Присадка ↔ отверстия": "Fitting ↔ bores",
     "Направляющие ящиков": "Drawer runners",
+    "Атрибуты модели": "Model attributes",
     "Кол-во": "Qty",
     "Где": "Where",
     "Всего:": "Total:",
@@ -1424,9 +1434,10 @@ const V = (() => {
     gl.uniformMatrix4fv(prog.u.mvp, false, m.mvp); gl.uniformMatrix4fv(prog.u.view, false, m.view);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
     gl.uniform1f(prog.u.st, 0);
+    const vis = bodies.filter(shown);
+    if (VMODE !== "shade") { paintSeeThrough(vis); drawPlanes(); return; }
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
     bindAttrs(true);
-    const vis = bodies.filter(shown);
     vis.forEach((b) => { const c = bodyColor(b); gl.uniform4f(prog.u.c, c[0], c[1], c[2], 1); gl.drawArrays(gl.TRIANGLES, b.tri0, b.triN); });
     gl.disable(gl.POLYGON_OFFSET_FILL);
     if (showBands && bands.length) {   // banding: a strip on each banded end face
@@ -1453,6 +1464,33 @@ const V = (() => {
       gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
     }
     drawPlanes();
+  }
+  // X-ray and wireframe: nothing hides anything. X-ray: every body's faces
+  // faint and blended, unlit, its edges over them; wireframe: the edges only.
+  // The selection stays solid in its colour and its edges in the accent, so
+  // it stands out of the rest; the banding is drawn see-through as well.
+  function paintSeeThrough(vis) {
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    if (VMODE === "xray") {
+      bindAttrs(true);
+      vis.forEach((b) => { const s = sel.has(b.i), c = bodyColor(b);
+        gl.uniform4f(prog.u.c, c[0], c[1], c[2], s ? 0.45 : b.i === hover ? 0.3 : sel.size ? 0.07 : 0.14); gl.drawArrays(gl.TRIANGLES, b.tri0, b.triN); });
+    }
+    if (showBands && bands.length) {
+      bindAttrs(true, true);
+      bands.forEach((s) => { const b = byI.get(s.i); if (!b || !shown(b)) return; const c = colors.band;
+        gl.uniform1f(prog.u.st, s.sure ? 0 : 1);
+        gl.uniform4f(prog.u.c, c[0], c[1], c[2], sel.size && !sel.has(s.i) ? 0.15 : VMODE === "wire" ? 0.35 : 0.5);
+        gl.drawArrays(gl.TRIANGLES, s.k0, s.n); });
+      gl.uniform1f(prog.u.st, 0);
+    }
+    bindAttrs(false);
+    const edge = (b) => { const c = b.i === hover ? colors.accent : bodyColor(b);
+      gl.uniform4f(prog.u.c, c[0] * 0.75, c[1] * 0.75, c[2] * 0.75, sel.size ? 0.3 : 0.85); gl.drawArrays(gl.LINES, b.edge0, b.edgeN); };
+    vis.forEach((b) => { if (!sel.has(b.i)) edge(b); });
+    vis.forEach((b) => { if (!sel.has(b.i)) return; const c = colors.accent;      // the selection last, on top
+      gl.uniform4f(prog.u.c, c[0], c[1], c[2], 1); gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
   }
 
   // ---- section planes: one across each model axis, X, Y and Z, any of them
@@ -1508,6 +1546,16 @@ const V = (() => {
       row.classList.toggle("off", !q.en);
     });
   }
+  // the main view's look: solid, X-ray or wireframe, kept between visits
+  let VMODE = "shade";
+  try { if (/^(xray|wire)$/.test(localStorage.getItem("vMode"))) VMODE = localStorage.getItem("vMode"); } catch (e) {}
+  function setVMode(m) {
+    VMODE = m; try { localStorage.setItem("vMode", m); } catch (e) {}
+    document.querySelectorAll("#vMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    draw();
+  }
+  document.querySelectorAll("#vMode button").forEach((b) => b.onclick = () => setVMode(b.dataset.mode));
+  setVMode(VMODE);
   $("clipBtn").onclick = () => { CLIP.on = !CLIP.on; clipSync(); hover = -1; hideTip(); draw(); };
   document.querySelectorAll("#clipbar .cpl").forEach((row) => {
     const q = CLIP.p[+row.dataset.ax], r = row.querySelector("input[type=range]"), n = row.querySelector(".cnum");
@@ -1944,7 +1992,7 @@ const V = (() => {
     wins.forEach((w) => w.items.forEach((b) => {
       if (b.hw) { const h = hwInfo.get(b.i) || {};
         add("0\u0000" + (h.category || "") + "\u0000" + (h.name || ""), h.name || "", h.category || "", 1, w, b.i); return; }
-      (fastOf.get(b.i) || []).forEach((f) => add("1\u0000" + f.name, f.name, T("крепёж"), f.qty, w, null));
+      (fastOf.get(b.i) || []).forEach((f) => add("1\u0000" + f.name, f.name, T("Присадка"), f.qty, w, null));
     }));
     const list = [...by.values()].sort((a, b) => a.fast - b.fast || a.category.localeCompare(b.category) ||
       a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -2038,6 +2086,17 @@ const V = (() => {
   //   as SVG, into the PDF: the parts' triangles fill a depth buffer, each
   //   edge is walked along it and cut into visible and hidden pieces, and a
   //   visible piece with nothing close behind one of its sides is outline.
+  const HW_SEEN = 0.35;    // a fitting less of whose edges than this is seen gets its hidden ones dashed
+  const HW_SMALL = 80;     // px: a fitting smaller than this on the page (a knob) is drawn as its silhouette
+  function hull(P) {       // the convex hull of [x, y] points, as a flat x y x y ... list
+    P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (P.length < 3) return null;
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    P.forEach((p) => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    const h = lo.slice(0, -1).concat(up.slice(0, -1));
+    return h.length >= 3 ? h.flat() : null;
+  }
   const DRAW = { paper: "#ffffff", ink: "#1a1a1a", outline: 1.9, crease: 1.05, hidden: 0.95, chroma: 0.4, shade: 0.7, dash: [6, 3.5],
                  pull: 0.0015,      // m: an edge is pulled this far forward before the depth test
                  gap: 0.004 };      // m: a side this much farther behind the edge makes it outline
@@ -2106,11 +2165,28 @@ const V = (() => {
     const seen = (x, y, z) => z - pull <= zAt(x, y) || z - pull <= zAt(x - 1, y) || z - pull <= zAt(x + 1, y) ||
                               z - pull <= zAt(x, y - 1) || z - pull <= zAt(x, y + 1);
     // hidden: colour -> segments, one stroke per colour
-    const lines = { outline: [], crease: [], hidden: new Map() }, s = 1 / res, matsH = matColors();
+    // a small fitting's silhouette on the page (CSS px): the hull of its seen vertices, or of all of
+    // them (seenOnly false); null when the fitting is not small or too little of it is seen
+    const smallSil = (b, m, seenOnly) => {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let q = 0; q < 8; q++) { const p = pr(m, q & 1 ? b.hi[0] : b.lo[0], q & 2 ? b.hi[1] : b.lo[1], q & 4 ? b.hi[2] : b.lo[2]);
+        x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      if (Math.max(x1 - x0, y1 - y0) >= HW_SMALL * res) return null;
+      const pts = [], step = Math.max(1, Math.floor(b.triN / 9000)) * 3;     // a sample of the mesh is enough for a hull
+      for (let v = b.tri0; v < b.tri0 + b.triN; v += step) for (let j = 0; j < 3; j++) {
+        const P = pr(m, T[3 * (v + j)], T[3 * (v + j) + 1], T[3 * (v + j) + 2]);
+        if (!seenOnly || seen(P[0], P[1], P[2])) pts.push([P[0] / res, P[1] / res]);
+      }
+      return hull(pts);
+    };
+    // hwHidden: the hidden edges of the fittings the parts all but hide (a handle on a façade seen
+    // from behind, as a drawer is), dashed over them, so the fitting still shows where it sits
+    const lines = { outline: [], crease: [], hidden: new Map(), hwHidden: [] }, s = 1 / res, matsH = matColors();
     win.items.forEach((b) => {
       const m = cam.mvpOf(b), F = featureEdges(b), hc = hiddenCol(schCol(b, matsH));
       if (!lines.hidden.has(hc)) lines.hidden.set(hc, []);
-      const hid = lines.hidden.get(hc);
+      const hid = lines.hidden.get(hc), hwHid = b.hw ? [] : null;
+      let nSeen = 0, nAll = 0;
       for (let k = 0; k < F.length; k += 6) {
         const A = pr(m, F[k], F[k + 1], F[k + 2]), B = pr(m, F[k + 3], F[k + 4], F[k + 5]);
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(2, Math.ceil(L / 0.7));
@@ -2127,14 +2203,21 @@ const V = (() => {
           const t0 = at / n, t1 = (at + r.n) / n; at += r.n;
           const P = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
           const p0 = P(t0), p1 = P(t1), seg = [p0[0] * s, p0[1] * s, p1[0] * s, p1[1] * s];
-          // a fitting's hidden edges would only be clutter, and so would the whole object's
-          if (!r.v) { if (!b.hw && !win.marks) hid.push(seg); return; }
+          nAll += r.n; if (r.v) nSeen += r.n;
+          // a fitting's hidden edges would only be clutter (unless it is all but hidden, below),
+          // and so would the whole object's
+          if (!r.v) { if (hwHid) hwHid.push(seg); else if (!win.marks) hid.push(seg); return; }
           // outline: one side of the piece's middle is empty, or far behind it
           const mid = P((t0 + t1) / 2), dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
           const ox = -dy / dl * 2.5, oy = dx / dl * 2.5;
           const far = (z) => z === Infinity || z > mid[2] + gap;
           (far(zAt(mid[0] + ox, mid[1] + oy)) || far(zAt(mid[0] - ox, mid[1] - oy)) ? lines.outline : lines.crease).push(seg);
         });
+      }
+      if (hwHid && nAll && nSeen < HW_SEEN * nAll && !win.marks) {
+        const sil = smallSil(b, m, false);
+        if (sil) for (let k = 0; k < sil.length; k += 2) lines.hwHidden.push([sil[k], sil[k + 1], sil[(k + 2) % sil.length], sil[(k + 3) % sil.length]]);
+        else hwHid.forEach((g) => lines.hwHidden.push(g));
       }
     });
     let fill = null;
@@ -2200,7 +2283,15 @@ const V = (() => {
         done.add(pick); order.push(items[pick]);
         before[pick].forEach((j) => inDeg[j]--);
       }
-      order.forEach(({ b, m }) => {
+      // the fittings after every panel: only what of them is seen goes in, so nothing of a panel
+      // can be due over them -- and a knob sunk 1 mm into its façade is not sorted behind it
+      order.filter((it) => !it.b.hw).concat(order.filter((it) => it.b.hw)).forEach(({ b, m }) => {
+        if (b.hw) {
+          // a small one (a knob): its fine mesh shrinks to triangles under a quarter of a pixel, which are
+          // left out -- drawn instead as one shape, the hull of what is seen of it, outlined
+          const sil = smallSil(b, m, true);
+          if (sil) { fill.push({ rule: "nonzero", col: colOf(b, 0.85), polys: [sil], edge: "#1d2330" }); return; }
+        }
         const inner = [], outer = [];
         (b.faces || []).forEach((f) => {
           // on the box: every boundary point on one of the box's planes
@@ -2298,6 +2389,9 @@ const V = (() => {
     } else {
       strokes(sc.lines.crease.concat(sc.lines.outline), "rgb(51,59,71)", 1);
     }
+    // over a panel of any colour: a light line under dark dashes
+    ctx.lineCap = "round"; strokes(sc.lines.hwHidden, "rgba(255,255,255,.85)", 2.6);
+    ctx.lineCap = "butt"; strokes(sc.lines.hwHidden, "#1d2330", 1.2, [3, 2.5]);
     ctx.setLineDash([]); ctx.restore();
   }
   // a 2D-context look-alike that writes SVG: the PDF page is drawn by the
@@ -2411,6 +2505,11 @@ const V = (() => {
     bindAttrs(false);
     win.items.forEach((b) => { gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.2, 0.23, 0.28, 1);
       gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
+    // the fittings' hidden part, faint over what hides it: a handle behind its façade still shows
+    gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    win.items.forEach((b) => { if (!b.hw) return; gl.uniformMatrix4fv(prog.u.mvp, false, mvpOf(b)); gl.uniform4f(prog.u.c, 0.29, 0.33, 0.39, 0.55);
+      gl.drawArrays(gl.LINES, b.edge0, b.edgeN); });
+    gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
     const px = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -2433,25 +2532,52 @@ const V = (() => {
       if (ww <= 0) return;
       const inf = info.get(b.i) || {}, text = b.text ? b.text : b.hw ? (SCH.hw && SCH.hw.code.get(b.i)) || "" : inf.nr || inf.id || T("тело ") + b.i;
       if (!text) return;
-      lab.push({ ax: ox + (x / ww * 0.5 + 0.5) * w, ay: oy + (0.5 - y / ww * 0.5) * h, text, q, hw: b.hw });
+      const l = { ax: ox + (x / ww * 0.5 + 0.5) * w, ay: oy + (0.5 - y / ww * 0.5) * h, text, q, hw: b.hw };
+      if (b.hw && opt.vector && !win.marks) {
+        // the fitting's box on the page, to keep its tag off it
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (let k = 0; k < 8; k++) { const P = [k & 1 ? b.hi[0] : b.lo[0], k & 2 ? b.hi[1] : b.lo[1], k & 4 ? b.hi[2] : b.lo[2]];
+          const W4 = m[3] * P[0] + m[7] * P[1] + m[11] * P[2] + m[15];
+          const sx = ox + ((m[0] * P[0] + m[4] * P[1] + m[8] * P[2] + m[12]) / W4 * 0.5 + 0.5) * w,
+                sy = oy + (0.5 - (m[1] * P[0] + m[5] * P[1] + m[9] * P[2] + m[13]) / W4 * 0.5) * h;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+        l.box = [x0, y0, x1, y1];
+      }
+      lab.push(l);
     });
     ctx.font = "700 " + fs + "px Consolas, 'Cascadia Mono', monospace";
     const ph = Math.round(fs * 1.55), pad = Math.round(fs * 0.45);
     lab.forEach((l) => { l.w = ctx.measureText(l.text).width + 2 * pad; l.h = ph; l.x = l.ax - l.w / 2; l.y = l.ay - l.h / 2; });
+    // A fitting's tag (PDF): moved off the fitting's box, away from the window's middle -- out of the
+    // furniture, where it covers nothing -- and kept in the window; a leader runs back to the fitting.
+    const cx = ox + w / 2, cy = oy + h / 2, gapL = fs * 0.5;
+    const clear = (l, r) => l.x > r[2] + gapL || l.x + l.w < r[0] - gapL || l.y > r[3] + gapL || l.y + l.h < r[1] - gapL;
+    const keepIn = (l) => { l.x = Math.min(Math.max(l.x, ox + 2), ox + w - l.w - 2); l.y = Math.min(Math.max(l.y, oy + 2), oy + h - l.h - 2); };
+    lab.forEach((l) => {
+      if (!l.box) return;
+      let dx = l.ax - cx, dy = l.ay - cy, dl = Math.hypot(dx, dy);
+      if (dl < 1) { dx = 1; dy = -1; dl = Math.SQRT2; }
+      l.d = [dx / dl, dy / dl];
+      for (let t = 0; t < 200 && !clear(l, l.box); t++) { l.x += l.d[0] * fs * 0.25; l.y += l.d[1] * fs * 0.25; }
+      l.x += l.d[0] * fs * 0.6; l.y += l.d[1] * fs * 0.6;      // a little more, so the leader shows
+      keepIn(l);
+    });
     lab.sort((a, b) => a.ay - b.ay);
     const placed = [];
     lab.forEach((l) => {
       for (let tries = 0; tries < 40; tries++) {
         const hit = placed.find((p) => l.x < p.x + p.w + 2 && p.x < l.x + l.w + 2 && l.y < p.y + p.h + 2 && p.y < l.y + l.h + 2);
         if (!hit) break;
-        l.y = hit.y + hit.h + 3;
+        if (l.d) { l.x += l.d[0] * fs * 0.6; l.y += l.d[1] * fs * 0.6; keepIn(l); if (tries > 20) l.y = hit.y + hit.h + 3; }
+        else l.y = hit.y + hit.h + 3;
       }
       placed.push(l);
     });
     placed.forEach((l) => {
-      if (Math.abs(l.y + l.h / 2 - l.ay) > l.h * 0.6) {
+      const ex = Math.min(Math.max(l.ax, l.x), l.x + l.w), ey = Math.min(Math.max(l.ay, l.y), l.y + l.h);
+      if (Math.hypot(ex - l.ax, ey - l.ay) > l.h * 0.3) {
         ctx.strokeStyle = "rgba(30,35,45,.55)"; ctx.lineWidth = Math.max(1, fs / 12);
-        ctx.beginPath(); ctx.moveTo(l.ax, l.ay); ctx.lineTo(l.x + l.w / 2, l.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(l.ax, l.ay); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.fillStyle = "rgba(30,35,45,.8)"; ctx.beginPath(); ctx.arc(l.ax, l.ay, Math.max(1.5, fs / 6), 0, 7); ctx.fill();
       }
       // a fitting's code: dark on its steel grey, round, so it never reads as a part's number
@@ -2587,15 +2713,24 @@ const V = (() => {
                      const p = [med(0), med(1), e.hi[2]];
                      return { text: m ? T("Модуль ") + m : T("без модуля"), lo: p, hi: p };
                    }) : [] };
+      // and each drawer, by the number its page carries ("ящик 2"), on its front:
+      // the middle of its parts across, their foremost face
+      SCH.wins.forEach((w) => {
+        const d = /\|d(\d+)$/.exec(w.key), ps = w.items.filter((b) => !b.hw);
+        if (!d || !ps.length) return;
+        const lo = [0, 1, 2].map((k) => Math.min(...ps.map((b) => b.lo[k]))), hi = [0, 1, 2].map((k) => Math.max(...ps.map((b) => b.hi[k])));
+        const p = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]];
+        ov.marks.push({ text: T("ящик ") + (+d[1] + 1), lo: p, hi: p });
+      });
       const nPages = 1 + SCH.wins.length + Math.ceil(hwl.length / perPage);
       let pageNo = 0;
       const head = (g, title) => {
         const k = pageNo++;
         g.fillStyle = "#ffffff"; g.fillRect(0, 0, PW, PH);
         g.fillStyle = "#1d2330"; g.font = "600 44px 'Segoe UI', sans-serif"; g.textBaseline = "alphabetic";
-        g.fillText(T("Заказ ") + report.name + T(" · схема сборки · ") + title, M, M + 34);
+        g.fillText(T("Заказ ") + report.name + T(" | схема сборки | ") + title.replace(/ · /g, " | "), M, M + 34);
         g.fillStyle = "#6b7380"; g.font = "28px 'Segoe UI', sans-serif";
-        g.fillText(T("Лист ") + (k + 1) + T(" из ") + nPages + " · " + report.checked_at, M, M + 78);
+        g.fillText(T("Лист ") + (k + 1) + T(" из ") + nPages + " | " + report.checked_at, M, M + 78);
       };
       const cut = (g, t, wmax) => { t = String(t || ""); if (g.measureText(t).width <= wmax) return t;
         while (t.length > 1 && g.measureText(t + "…").width > wmax) t = t.slice(0, -1); return t + "…"; };

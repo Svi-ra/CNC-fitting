@@ -47,7 +47,7 @@ CODES = {
     "bandclosed": "Кромка на закрытом ребре",
     "holes": "Отверстия: модель ↔ программа", "noprog": "Нет программы",
     "struct": "Структура файла", "coords": "Координаты", "depth": "Глубина",
-    "dia": "Диаметр", "groove": "Паз", "contour": "Контур", "pocket": "Выборка", "fastener": "Крепёж ↔ отверстия", "runner": "Направляющие ящиков",
+    "dia": "Диаметр", "groove": "Паз", "contour": "Контур", "pocket": "Выборка", "fastener": "Присадка ↔ отверстия", "runner": "Направляющие ящиков", "attr": "Атрибуты модели",
 }
 
 # check_mpr.py speaks English: its messages, pattern -> (Russian, Romanian), code.
