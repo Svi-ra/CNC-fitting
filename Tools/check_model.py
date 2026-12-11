@@ -112,10 +112,20 @@ NO_MATE = (15.0,)   # mm: bore diameters that need no mating bore (Ø15: the Ras
 HW_LAYER = re.compile(r"furnitur|feronerie|fitting|hardware|фурнитур", re.I)
 
 
+def is_panel_attr(o):
+    """Says it is a panel: category Panel, in any case."""
+    return str((o.get("user") or {}).get("category") or (o.get("user") or {}).get("Category") or "").strip().lower() == "panel"
+
+
 def is_hardware(o):
     """A fitting, not a panel: on a fittings layer, or a mesh (a panel is
-    always a solid)."""
-    return o.get("type") == "Mesh" or bool(HW_LAYER.search(o.get("layer") or ""))
+    always a solid) -- but a solid whose category is Panel is a panel on any
+    layer: on a fittings layer it is misplaced (check_format says so), and
+    taken for a fitting it would drop out of the parts, and a dowel into it
+    would open onto nothing."""
+    if o.get("type") == "Mesh":
+        return True
+    return bool(HW_LAYER.search(o.get("layer") or "")) and not is_panel_attr(o)
 
 # ---------------------------------------------------------------------------
 # Rhino
@@ -398,6 +408,13 @@ def bodies(data):
     return parts, out
 
 
+def _unquote(v):
+    """A value with its surrounding quotes taken off ("\"Foot M6\"" -> "Foot M6");
+    a code in quotes is read all the same, and reported (check_format)."""
+    v = str(v or "").strip()
+    return v[1:-1].strip() if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'" else v
+
+
 def hardware(data):
     """The fittings, one entry an object: its index in the dump, name (its
     code -- the `code` attribute -- else objectName, else id,
@@ -407,9 +424,9 @@ def hardware(data):
         if not is_hardware(o) or "bbox" not in o:
             continue
         u = o.get("user", {})
-        code = str(u.get("code") or "").strip()
-        name = code or (u.get("ObjectName") or "").strip() or re.sub(r"-\d+$", "", (u.get("ID") or o.get("name") or "").strip())
-        out.append({"i": i, "name": name, "category": (u.get("Category") or "").strip(),
+        code = _unquote(u.get("code"))
+        name = code or _unquote(u.get("objectName")) or re.sub(r"-\d+$", "", _unquote(u.get("id") or o.get("name")))
+        out.append({"i": i, "name": name, "category": (u.get("category") or "").strip(),
                     "layer": o.get("layer"), "bb": o["bbox"]})
     return out
 
@@ -580,7 +597,29 @@ def check_format(parts, data):
                                                 "atributul «%s» este scris «%s» la %d obiecte (%s) — modelul trebuie adus la «%s»",
                                                 "the %s attribute is written \"%s\" on %d objects (%s) — the model is to use \"%s\"",
                                                 std, k, len(idx), _some(_obj_label(objs[i]) for i in idx), std), bodies=idx))
+    # a panel (category Panel) on a fittings layer: the layer is the panel's material
+    lost = [i for i, o in enumerate(objs) if o.get("type") != "Mesh" and is_panel_attr(o) and HW_LAYER.search(o.get("layer") or "")]
+    if lost:
+        out.append(finding("warning", "attr", M("панели на слое фурнитуры «%s»: %d (%s) — слой панели должен быть её материалом, "
+                                                "иначе её не найти в спецификации; модель нужно исправить",
+                                                "panouri pe stratul de feronerie „%s”: %d (%s) — stratul panoului trebuie să fie materialul lui, "
+                                                "altfel nu se găsește în specificație; modelul trebuie corectat",
+                                                "panels on the fittings layer \"%s\": %d (%s) — a panel's layer is its material, "
+                                                "or the cut list cannot match it; the model is to be fixed",
+                                                objs[lost[0]].get("layer"), len(lost), _some((objs[i].get("user", {}).get("id") or "?") for i in lost)),
+                           bodies=lost))
     hw = [i for i, o in enumerate(objs) if is_hardware(o) and "bbox" in o]
+    quoted = [i for i in hw if str(objs[i].get("user", {}).get("code") or "").strip() !=
+              _unquote(objs[i].get("user", {}).get("code"))]
+    if quoted:
+        out.append(finding("warning", "attr", M("код фурнитуры в кавычках у %d элементов (%s) — кавычки в значении code лишние, "
+                                                "модель нужно обновить",
+                                                "codul feroneriei între ghilimele la %d elemente (%s) — ghilimelele din valoarea code "
+                                                "sunt de prisos, modelul trebuie actualizat",
+                                                "the fitting's code in quotes on %d fittings (%s) — the quotes in the code value "
+                                                "do not belong, the model is to be updated",
+                                                len(quoted), _some(str(objs[i]["user"].get("code")).strip() for i in quoted)),
+                           bodies=quoted))
     nocode = [i for i in hw if not str(objs[i].get("user", {}).get("code") or "").strip()]
     if nocode:
         out.append(finding("warning", "attr", M("у %d из %d элементов фурнитуры нет атрибута code (%s) — в списке фурнитуры они идут "

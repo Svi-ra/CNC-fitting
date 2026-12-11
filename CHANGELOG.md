@@ -9,6 +9,27 @@ refer to the tooling in `Tools/`; the reference material in `Docs/` and
 
 Repository: https://github.com/Svi-ra/CNC-fitting
 
+## [0.41.0] — 2026-12-11
+
+### Added
+
+- **Panels on the fittings layer** (`attr`, warning): a solid whose
+  `category` is Panel on `furnitura` — its layer is to be its material, or
+  the cut list cannot match it. On 1863-bdf: the 4 façades.
+- **A fitting's code in quotes** (`attr`, warning): `code = "Foot M6
+  adjustable"` — the quotes do not belong; the code is read without them.
+
+### Fixed
+
+- **Contradictory fastener warnings on drawer sides** („Șcant ×1, 0 bores“
+  and „1 bore, no fastener“ for the same Ø8 bore). A panel on the fittings
+  layer was taken for a fitting and dropped out of the parts, so a dowel into
+  it opened onto nothing and was counted as a glide's bore. A solid with
+  `category` Panel is now a panel on any layer. On 1863-bdf the 16 warnings
+  on 8A and 9A are gone; the façades show as parts, in the drawers' windows.
+- A fitting's code in quotes listed the fitting with its quotes and counted
+  it twice beside the same name in `hardware`.
+
 ## [0.40.0] — 2026-12-11
 
 ### Added

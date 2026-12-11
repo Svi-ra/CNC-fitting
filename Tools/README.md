@@ -1450,7 +1450,8 @@ Hardware (hinges, handles, legs, runners …) comes as meshes — polyface
 any case; the standard writes them with a small letter, `Bbox` aside, and
 a capital elsewhere is reported (`check_format`). `dwg_dump.py` reads them as `{"type": "Mesh"}`, cut along every
 edge sharper than 30° so the view draws those edges; `check_model.py` keeps
-them, and anything on a fittings layer, out of the part checks and hands
+them, and anything on a fittings layer — but a solid whose `category` is
+Panel, a panel on any layer, reported when it sits there — out of the part checks and hands
 them to the page as `model3d.hardware`. The dump carries a `version`; a
 cached one older than the reader is read again.
 
