@@ -46,7 +46,7 @@
 | --- | --- |
 | `Detaliere\` | спецификации `*.xlsx`: по материалам и общая (`detaliere generala`) |
 | `Gaurire\` | программы `<Nr>_<face|back>_x<кол>_<L>x<W>.mpr` |
-| `3d_model\` | модель `*.dxf` с XDATA (`id`, `banding`, `bandType`, `openType`, `bbox` — ключи с маленькой буквы, см. «Атрибуты модели»); фурнитура — сетки на слое `furnitura` с `code` |
+| `3d_model\` | модель `*.dxf` с XDATA (`id`, `banding`, `bandType`, `openType`, `Bbox` — ключи с маленькой буквы, кроме `Bbox`); фурнитура — сетки на слое `furnitura` с `code` |
 
 Выбрать папку можно тремя способами:
 - **«Обзор…»** — окно выбора папки Windows;

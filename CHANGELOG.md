@@ -21,9 +21,10 @@ Repository: https://github.com/Svi-ra/CNC-fitting
   1863-df: 1.8 MB against the vector's 2.5 MB.
 - **The attributes' spelling** (`attr`, warning). The standard writes every
   attribute key with a small letter (`objectName`, `openType`, `id`, `code`,
-  `hardware`); keys with a capital are one warning for the model, each key
-  counted with its standard form (`ObjectName → objectName ×45`). Also: a
-  standard key in another case (`objectname`), one warning a key; fittings
+  `hardware`), all but `Bbox`, which keeps its capital; keys with a capital
+  are one warning for the model, each key counted with its standard form
+  (`ObjectName → objectName ×45`). Also: a standard key in another case
+  (`objectname`, `bbox`), one warning a key; fittings
   with no `code`, one warning; a name in a panel's `hardware` not in quotes,
   one warning a panel. Every fitting is to carry its `code`.
 

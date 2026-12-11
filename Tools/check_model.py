@@ -504,15 +504,21 @@ def check_attributes(parts, data):
 
 
 # The attributes' spelling, the same in every model. The standard writes every
-# key with a small letter: "objectName", "openType", "id", "code" -- a key
-# that starts with a capital (ObjectName, ID) is read all the same, but
+# key with a small letter: "objectName", "openType", "id", "code" -- but for
+# Bbox, written with a capital (CAP_KEYS). A key that starts with a capital
+# where it should not (ObjectName, ID) is read all the same, but
 # reported, so the models are brought to one form; so is a standard key in
 # another case ("objectname"), a fitting with no code (the fittings' list is
 # by it) and a name in hardware not in quotes.
+CAP_KEYS = ("Bbox",)     # the standard's keys written with a capital
+
+
 def std_key(k):
     """The key as the standard writes it: a small first letter, all small
-    when the key is all capitals ("ObjectName" -> "objectName", "ID" -> "id")."""
-    return k.lower() if k.isupper() else k[:1].lower() + k[1:]
+    when the key is all capitals ("ObjectName" -> "objectName", "ID" -> "id");
+    a key of CAP_KEYS as it is there, in any case ("bbox" -> "Bbox")."""
+    cap = next((c for c in CAP_KEYS if c.lower() == k.lower()), None)
+    return cap or (k.lower() if k.isupper() else k[:1].lower() + k[1:])
 
 
 ATTR_NAMES = tuple(std_key(a) for a in PANEL_ATTRS + ("Code", "Hardware"))
@@ -536,9 +542,9 @@ def _some(names):
 
 
 def check_format(parts, data):
-    """The attributes as they are written: keys with a capital (one warning
-    for the model, every such key counted), a standard key in another case
-    (one a key), fittings with no code (one) and a name in hardware not in
+    """The attributes as they are written: keys with a capital, Bbox aside
+    (one warning for the model, every such key counted), a standard key in
+    another case ("bbox", "BBox" for Bbox; one a key), fittings with no code (one) and a name in hardware not in
     quotes (one a panel)."""
     objs, out = data.get("objects", []), []
     caps = collections.Counter()                 # key as written -> objects
@@ -550,7 +556,9 @@ def check_format(parts, data):
         for k in o.get("user", {}):
             if not isinstance(k, str) or not k:
                 continue
-            if k[0].isupper():
+            if k in CAP_KEYS:
+                continue
+            if k[0].isupper() and std_key(k) not in CAP_KEYS:
                 caps[k] += 1
                 mine = True
             elif k.lower() in canon and k != canon[k.lower()]:
@@ -561,11 +569,11 @@ def check_format(parts, data):
         keys = sorted(caps, key=lambda k: (-caps[k], k))
         what = ", ".join("%s → %s ×%d" % (k, std_key(k), caps[k]) for k in keys[:8]) + (" …" if len(keys) > 8 else "")
         out.append(finding("warning", "attr", M("ключи атрибутов с большой буквы у %d объектов: %s — по стандарту ключ пишется "
-                                                "с маленькой буквы, модель нужно обновить",
+                                                "с маленькой буквы (кроме Bbox), модель нужно обновить",
                                                 "chei de atribute cu majusculă la %d obiecte: %s — după standard cheia se scrie "
-                                                "cu literă mică, modelul trebuie actualizat",
+                                                "cu literă mică (în afară de Bbox), modelul trebuie actualizat",
                                                 "attribute keys starting with a capital on %d objects: %s — the standard writes "
-                                                "a key with a small letter, the model is to be updated",
+                                                "a key with a small letter (Bbox aside), the model is to be updated",
                                                 len(capped), what), bodies=capped))
     for (k, std), idx in sorted(bad.items()):
         out.append(finding("warning", "attr", M("атрибут «%s» записан как «%s» у %d объектов (%s) — модель нужно привести к «%s»",
